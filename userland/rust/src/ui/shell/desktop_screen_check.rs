@@ -593,7 +593,7 @@ mod tests {
     fn near_endpoint_steps_are_exact_read_only_and_reachable(){
         // Every visible label fits even with the reading aid's 2x fallback.
         for &((_,_,width,_),_,label,_) in ACTIONS {
-            assert!(label.len() as i32*12<=width-20);
+            assert!(label.len() as i32*12<=i32::from(width)-20);
         }
         for (width,height) in [(640u16,480u16),(1280,800)] {
             let mut m=desktop_at(width,height);

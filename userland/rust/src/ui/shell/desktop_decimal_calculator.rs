@@ -16,9 +16,9 @@ const HISTORY:usize=4;
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum DecimalKey{Key(Key),Point}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory,UnitMenu,UnitMore,UnitDetail(UnitPair,bool),UnitFormula(UnitPair,bool),PercentMenu,PercentReview(PercentMode),PercentSummary,Transform,ConfirmRemove(u8),Removed,Summary,Stats,RecordMemory(u8),Ratio(u8)}
+pub(super) enum HistoryPage{List,Detail(u8),Clear,Memory,UnitMenu,UnitMore,UnitExtra,UnitDetail(UnitPair,bool),UnitFormula(UnitPair,bool),PercentMenu,PercentReview(PercentMode),PercentSummary,Transform,ConfirmRemove(u8),Removed,Summary,Stats,RecordMemory(u8),Ratio(u8)}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction),UnitOpen,UnitSelect(UnitPair),UnitSwitch,UnitUse,UnitNext,UnitPrevious,UnitFormula,PercentOpen,PercentSelect(PercentMode),PercentUse,PercentSummary,TransformOpen,TransformApply,Remove,CancelRemove,ConfirmRemove,RemovedOpen,RestoreRemoved,SummaryOpen,StatsOpen,RecordMemoryOpen,RatioOpen}
+pub(super) enum HistoryAction{Open,Select(u8),Back,Use,Replay,Clear,ConfirmClear,CancelClear,MemoryOpen,Memory(MemoryAction),UnitOpen,UnitEdit,UnitSelect(UnitPair),UnitSwitch,UnitUse,UnitNext,UnitPrevious,UnitFormula,PercentOpen,PercentSelect(PercentMode),PercentUse,PercentSummary,TransformOpen,TransformApply,Remove,CancelRemove,ConfirmRemove,RemovedOpen,RestoreRemoved,SummaryOpen,StatsOpen,RecordMemoryOpen,RatioOpen}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum MemoryAction{Store,Recall,Add,Sub,Clear,Undo,Redo}
 impl DecimalKey{
@@ -318,9 +318,11 @@ impl DecimalCalculator{
    (HistoryPage::ConfirmRemove(_),HistoryAction::CancelRemove)=>true,
    (HistoryPage::PercentMenu,HistoryAction::PercentSelect(_)|HistoryAction::PercentSummary)=>true,
    (HistoryPage::PercentReview(mode),HistoryAction::PercentUse)=>self.can_use_percent(mode),
+   (HistoryPage::UnitMenu|HistoryPage::UnitMore|HistoryPage::UnitExtra,HistoryAction::UnitEdit)=>true,
    (HistoryPage::UnitMenu,HistoryAction::UnitSelect(pair))=>UnitPair::ALL[..4].contains(&pair),
-   (HistoryPage::UnitMore,HistoryAction::UnitSelect(pair))=>UnitPair::ALL[4..].contains(&pair),
-   (HistoryPage::UnitMenu,HistoryAction::UnitNext)|(HistoryPage::UnitMore,HistoryAction::UnitPrevious)|(HistoryPage::UnitDetail(..),HistoryAction::UnitSwitch)=>true,
+   (HistoryPage::UnitMore,HistoryAction::UnitSelect(pair))=>UnitPair::ALL[4..8].contains(&pair),
+   (HistoryPage::UnitExtra,HistoryAction::UnitSelect(pair))=>UnitPair::ALL[8..].contains(&pair),
+   (HistoryPage::UnitMenu|HistoryPage::UnitMore,HistoryAction::UnitNext)|(HistoryPage::UnitMore|HistoryPage::UnitExtra,HistoryAction::UnitPrevious)|(HistoryPage::UnitDetail(..),HistoryAction::UnitSwitch)=>true,
    (HistoryPage::UnitDetail(..),HistoryAction::UnitFormula)=>true,
    (HistoryPage::UnitDetail(pair,reverse),HistoryAction::UnitUse)=>self.can_use_conversion(pair,reverse),
    (HistoryPage::Memory,HistoryAction::Memory(action))=>match action{
@@ -369,7 +371,7 @@ impl DecimalCalculator{
     }else{field(42,249,306,if page==HistoryPage::Removed{b"NO REMOVED ITEM"}else{b"NO SUCH CALCULATION"});}
    },
    HistoryPage::Clear=>{field(42,249,306,b"FORGET CALCULATIONS");field(42,226,306,b"CURRENT VALUE KEPT");},
-   HistoryPage::UnitMenu|HistoryPage::UnitMore|HistoryPage::PercentMenu=>{},
+   HistoryPage::UnitMenu|HistoryPage::UnitMore|HistoryPage::UnitExtra|HistoryPage::PercentMenu=>{},
    HistoryPage::Transform=>{
     let (digits,n)=self.value();field(42,249,124,b"CURRENT");field(174,249,174,&digits[..n]);
     field(42,226,306,self.status);
@@ -521,8 +523,9 @@ impl DecimalCalculator{
 // remainder key becomes the decimal point; back returns to the same
 // integer calculator session, and the current-entry clear is retained.
 pub(super) const HISTORY_ENTRY:usize=21;
-const fn page_choices()->[LauncherChoice;22]{
- let mut choices=[((0,0,0,0),LauncherAction::DecimalMode(false),b"" as &[u8],b"" as &[u8]);22];
+pub(super) const UNITS_ENTRY:usize=22;
+const fn page_choices()->[LauncherChoice;23]{
+ let mut choices=[((0,0,0,0),LauncherAction::DecimalMode(false),b"" as &[u8],b"" as &[u8]);23];
  let mut i=0;
  while i<19{
   let (rect,action,label,selected)=desktop_calculator::CHOICES[i];
@@ -535,16 +538,17 @@ const fn page_choices()->[LauncherChoice;22]{
  choices[19]=(desktop_calculator::CHOICES[19].0,LauncherAction::DecimalMode(false),b"INT",b"");
  choices[20]=(desktop_calculator::CHOICES[21].0,LauncherAction::DecimalCalculator(DecimalKey::Key(Key::ClearEntry)),b"CE",b"");
  choices[21]=(desktop_calculator::CHOICES[20].0,LauncherAction::DecimalHistory(HistoryAction::Open),b"HIST",b"");
+ choices[UNITS_ENTRY]=((194,289,80,22),LauncherAction::DecimalHistory(HistoryAction::UnitOpen),b"UNITS",b"");
  choices
 }
-const CHOICES:[LauncherChoice;22]=page_choices();
-const CANCEL_CHOICES:[LauncherChoice;22]={
+const CHOICES:[LauncherChoice;23]=page_choices();
+const CANCEL_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
  choices[20]=(desktop_calculator::CHOICES[21].0,LauncherAction::DecimalCalculator(DecimalKey::Key(Key::CancelOp)),b"UNDO",b"");
  choices
 };
 
-const fn history_choice(x:i32,bottom:i32,width:i32,action:HistoryAction,label:&'static[u8])->LauncherChoice{
+const fn history_choice(x:i16,bottom:i16,width:i16,action:HistoryAction,label:&'static[u8])->LauncherChoice{
  ((x,bottom,width,28),LauncherAction::DecimalHistory(action),label,b"")
 }
 const HISTORY_LIST:[LauncherChoice;11]=[
@@ -596,20 +600,31 @@ const MEMORY_CHOICES:[LauncherChoice;8]=[
  history_choice(32,75,153,HistoryAction::Back,b"BACK"),
  history_choice(195,75,153,HistoryAction::Memory(MemoryAction::Clear),b"CLEAR MEM"),
 ];
-const UNIT_MENU:[LauncherChoice;6]=[
+const UNIT_MENU:[LauncherChoice;7]=[
  history_choice(32,250,316,HistoryAction::UnitSelect(UnitPair::Temperature),b"TEMPERATURE"),
  history_choice(32,216,316,HistoryAction::UnitSelect(UnitPair::MetresFeet),b"METRES / FEET"),
  history_choice(32,182,316,HistoryAction::UnitSelect(UnitPair::KilometresMiles),b"KILOMETRES / MILES"),
  history_choice(32,148,316,HistoryAction::UnitSelect(UnitPair::KilogramsPounds),b"KILOGRAMS / POUNDS"),
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
  history_choice(195,104,153,HistoryAction::UnitNext,b"MORE UNITS"),
+ ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::UnitEdit),b"EDIT NUMBER",b""),
 ];
-const UNIT_MORE:[LauncherChoice;5]=[
+const UNIT_MORE:[LauncherChoice;7]=[
  history_choice(32,250,316,HistoryAction::UnitSelect(UnitPair::CentimetresInches),b"CENTIMETRES / INCHES"),
  history_choice(32,216,316,HistoryAction::UnitSelect(UnitPair::LitresUsGallons),b"LITRES / US GALLONS"),
  history_choice(32,182,316,HistoryAction::UnitSelect(UnitPair::Speed),b"SPEED KM/H / MPH"),
  history_choice(32,148,316,HistoryAction::UnitSelect(UnitPair::Area),b"SQUARE METRES / FEET"),
+ history_choice(32,104,153,HistoryAction::UnitPrevious,b"PREVIOUS"),
+ history_choice(195,104,153,HistoryAction::UnitNext,b"MORE UNITS"),
+ ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::UnitEdit),b"EDIT NUMBER",b""),
+];
+const UNIT_EXTRA:[LauncherChoice;6]=[
+ history_choice(32,250,316,HistoryAction::UnitSelect(UnitPair::GramsOunces),b"GRAMS / OUNCES"),
+ history_choice(32,216,316,HistoryAction::UnitSelect(UnitPair::MillilitresUsOunces),b"ML / US FL OUNCES"),
+ history_choice(32,182,316,HistoryAction::UnitSelect(UnitPair::KilopascalsBar),b"PRESSURE KPA / BAR"),
+ history_choice(32,148,316,HistoryAction::UnitSelect(UnitPair::WattHoursKilojoules),b"WATT HOURS / KILOJOULES"),
  history_choice(32,104,316,HistoryAction::UnitPrevious,b"PREVIOUS UNITS"),
+ ((32,70,316,24),LauncherAction::DecimalHistory(HistoryAction::UnitEdit),b"EDIT NUMBER",b""),
 ];
 const UNIT_DETAIL:[LauncherChoice;4]=[
  history_choice(32,104,153,HistoryAction::Back,b"BACK"),
@@ -648,10 +663,10 @@ const PERCENT_REVIEW:[LauncherChoice;2]=[
  history_choice(195,104,153,HistoryAction::PercentUse,b"USE RESULT"),
 ];
 pub(super) fn history_choices(page:HistoryPage)->&'static[LauncherChoice]{
- match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::UnitMenu=>&UNIT_MENU,HistoryPage::UnitMore=>&UNIT_MORE,HistoryPage::UnitDetail(..)=>&UNIT_DETAIL,HistoryPage::UnitFormula(..)=>&UNIT_FORMULA,HistoryPage::PercentMenu=>&PERCENT_MENU,HistoryPage::PercentReview(_)=>&PERCENT_REVIEW,HistoryPage::PercentSummary=>&PERCENT_SUMMARY,HistoryPage::Transform=>&TRANSFORM_REVIEW,HistoryPage::ConfirmRemove(_)=>&CONFIRM_REMOVE,HistoryPage::Removed=>&REMOVED_REVIEW,HistoryPage::Summary=>&HISTORY_SUMMARY,HistoryPage::Stats=>&HISTORY_STATS,HistoryPage::RecordMemory(_)=>&RECORD_MEMORY,HistoryPage::Ratio(_)=>&RATIO_REVIEW}
+ match page{HistoryPage::List=>&HISTORY_LIST,HistoryPage::Detail(_)=>&HISTORY_DETAIL,HistoryPage::Clear=>&HISTORY_CLEAR,HistoryPage::Memory=>&MEMORY_CHOICES,HistoryPage::UnitMenu=>&UNIT_MENU,HistoryPage::UnitMore=>&UNIT_MORE,HistoryPage::UnitExtra=>&UNIT_EXTRA,HistoryPage::UnitDetail(..)=>&UNIT_DETAIL,HistoryPage::UnitFormula(..)=>&UNIT_FORMULA,HistoryPage::PercentMenu=>&PERCENT_MENU,HistoryPage::PercentReview(_)=>&PERCENT_REVIEW,HistoryPage::PercentSummary=>&PERCENT_SUMMARY,HistoryPage::Transform=>&TRANSFORM_REVIEW,HistoryPage::ConfirmRemove(_)=>&CONFIRM_REMOVE,HistoryPage::Removed=>&REMOVED_REVIEW,HistoryPage::Summary=>&HISTORY_SUMMARY,HistoryPage::Stats=>&HISTORY_STATS,HistoryPage::RecordMemory(_)=>&RECORD_MEMORY,HistoryPage::Ratio(_)=>&RATIO_REVIEW}
 }
 pub(super) fn history_heading(page:HistoryPage)->&'static[u8]{
- match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY",HistoryPage::Memory=>b"DECIMAL MEMORY",HistoryPage::UnitMenu=>b"UNIT CONVERTER",HistoryPage::UnitMore=>b"MORE UNITS",HistoryPage::UnitDetail(..)=>b"UNIT REVIEW",HistoryPage::UnitFormula(..)=>b"UNIT FORMULA",HistoryPage::PercentMenu=>b"PERCENT TOOLS",HistoryPage::PercentReview(mode)=>mode.title(),HistoryPage::PercentSummary=>b"PERCENT SUMMARY",HistoryPage::Transform=>b"VALUE RECOVERY",HistoryPage::ConfirmRemove(_)=>b"REMOVE DEC ITEM",HistoryPage::Removed=>b"REMOVED DEC ITEM",HistoryPage::Summary=>b"DECIMAL SUMMARY",HistoryPage::Stats=>b"DEC EXACT STATS",HistoryPage::RecordMemory(_)=>b"DEC RECORD MEMORY",HistoryPage::Ratio(_)=>b"DEC EXACT RATIO"}
+ match page{HistoryPage::List=>b"DECIMAL HISTORY",HistoryPage::Detail(_)=>b"DECIMAL ITEM",HistoryPage::Clear=>b"CLEAR DEC HISTORY",HistoryPage::Memory=>b"DECIMAL MEMORY",HistoryPage::UnitMenu=>b"UNIT CONVERTER",HistoryPage::UnitMore=>b"MORE UNITS",HistoryPage::UnitExtra=>b"ADDITIONAL UNITS",HistoryPage::UnitDetail(..)=>b"UNIT REVIEW",HistoryPage::UnitFormula(..)=>b"UNIT FORMULA",HistoryPage::PercentMenu=>b"PERCENT TOOLS",HistoryPage::PercentReview(mode)=>mode.title(),HistoryPage::PercentSummary=>b"PERCENT SUMMARY",HistoryPage::Transform=>b"VALUE RECOVERY",HistoryPage::ConfirmRemove(_)=>b"REMOVE DEC ITEM",HistoryPage::Removed=>b"REMOVED DEC ITEM",HistoryPage::Summary=>b"DECIMAL SUMMARY",HistoryPage::Stats=>b"DEC EXACT STATS",HistoryPage::RecordMemory(_)=>b"DEC RECORD MEMORY",HistoryPage::Ratio(_)=>b"DEC EXACT RATIO"}
 }
 
 #[cfg(test)]
@@ -1413,7 +1428,7 @@ mod tests{
    m.control(b"U1").unwrap();let before=m.decimal_calculator;
    click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);click_native(&mut m,250,h-90);
    assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitMore)));
-   for (slot,pair) in UnitPair::ALL[4..].iter().copied().enumerate(){
+   for (slot,pair) in UnitPair::ALL[4..8].iter().copied().enumerate(){
     click_native(&mut m,100,h-236+34*slot as u16);
     assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(pair,false))));
     click_native(&mut m,250,h-90);
@@ -1426,6 +1441,32 @@ mod tests{
    assert_eq!(m.launcher_focus,Some(5));
    click_native(&mut m,100,h-90);click_native(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
    assert_eq!(m.decimal_calculator,before);
+  }
+ }
+ #[test]fn third_unit_page_keyboard_and_pointer_preserve_value_and_exact_return_focus(){
+  use super::super::SettingsPage;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=native_fixture(w,h);click_native(&mut m,205,h-274);
+   m.control(b"U1").unwrap();let before=m.decimal_calculator;
+   click_native(&mut m,310,h-274);click_native(&mut m,250,h-58);click_native(&mut m,250,h-90);
+   click_native(&mut m,250,h-90);
+   assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitExtra)));
+   for (slot,pair) in UnitPair::ALL[8..].iter().copied().enumerate(){
+    click_native(&mut m,100,h-236+34*slot as u16);
+    assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(pair,false))));
+    click_native(&mut m,250,h-58);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitFormula(pair,false))));
+    click_native(&mut m,100,h-90);click_native(&mut m,250,h-90);
+    assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(pair,true))));
+    click_native(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitExtra)));
+    assert_eq!(m.launcher_focus,Some(slot));assert_eq!(m.decimal_calculator,before);
+   }
+   click_native(&mut m,100,h-90);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitMore)));
+   assert_eq!(m.launcher_focus,Some(5));
+   m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitExtra)));
+   click_native(&mut m,100,h-134);assert!(m.settings==Some(SettingsPage::DecimalHistory(HistoryPage::UnitDetail(UnitPair::WattHoursKilojoules,false))));
+   click_native(&mut m,100,h-58);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+   assert_eq!(m.decimal_calculator.memory_input(),Some(3600));
+   assert!(m.decimal_calculator.recover_transform());assert_eq!(m.decimal_calculator.entry_state(),before.entry_state());
   }
  }
  #[test]fn unit_formula_is_read_only_reversible_and_draws_exact_factor_at_both_sizes(){

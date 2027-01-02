@@ -169,7 +169,7 @@ and the strict verifier for four named frame directories:
 python3 tools/verify_native_shell_frame_profiles.py \
   --profile rust196-s=frames-196-s --profile rust196-z=frames-196-z \
   --profile rust101-s=frames-101-s --profile rust101-z=frames-101-z \
-  --expected-per-view 303 --output native-shell-four-profiles.json
+  --expected-per-view 370 --output native-shell-four-profiles.json
 ```
 
 The measured checkpoint contained 250 scenarios per viewport; the later
@@ -325,3 +325,19 @@ Files navigation/overview/impact workload measured 1.36–1.83×.
 The glyph results are 1.02–1.21×. No guest timing inference follows.
 The fixed native page guard still admits all 30 tested compiler/profile
 combinations (16 PID4, 10 PID3, four PID2), with zero unresolved imports.
+
+### Compact native launcher geometry
+
+The native choice tables store compile-time geometry as four signed 16-bit
+fields instead of four 32-bit fields. Both pointer routing and scanline
+rendering expand these fields to signed 32-bit coordinates before any
+dynamic geometry arithmetic. The actions, labels, order and half-open
+hit targets are unchanged.
+
+On the exact Rust 1.96 lock-fixture native compositor build this reduced
+read-only data from 167,076 to 154,884 bytes (-12,192); text grew from
+281,247 to 281,711 bytes (+464). The actual ELF guard fell from 128/128 to
+125/128 pages (three recovered 4 KiB pages, zero unresolved imports).
+The 670 exact host frame digests are identical to the pre-change tree
+under Rust 1.96 and 1.101 with baseline and size-first LTO profiles.
+This is a native static footprint measurement, not a guest speed claim.

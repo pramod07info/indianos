@@ -1,7 +1,7 @@
 //! Exact, bounded three-place unit conversions for native Ring 3 utilities.
 //! Constants are integer ratios, not binary floats. No timers or storage.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(crate) enum UnitPair{Temperature,MetresFeet,KilometresMiles,KilogramsPounds,CentimetresInches,LitresUsGallons,Speed,Area}
+pub(crate) enum UnitPair{Temperature,MetresFeet,KilometresMiles,KilogramsPounds,CentimetresInches,LitresUsGallons,Speed,Area,GramsOunces,MillilitresUsOunces,KilopascalsBar,WattHoursKilojoules}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) enum UnitError{Negative,AbsoluteZero,Range}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -11,8 +11,9 @@ pub(super) struct Formula{pub(super) before:i64,pub(super) numerator:i64,pub(sup
 const LIMIT:i64=999_999_999; // scaled thousandths; ±999999.999.
 
 impl UnitPair{
- pub(crate) const ALL:[Self;8]=[Self::Temperature,Self::MetresFeet,Self::KilometresMiles,Self::KilogramsPounds,
-  Self::CentimetresInches,Self::LitresUsGallons,Self::Speed,Self::Area];
+ pub(crate) const ALL:[Self;12]=[Self::Temperature,Self::MetresFeet,Self::KilometresMiles,Self::KilogramsPounds,
+  Self::CentimetresInches,Self::LitresUsGallons,Self::Speed,Self::Area,
+  Self::GramsOunces,Self::MillilitresUsOunces,Self::KilopascalsBar,Self::WattHoursKilojoules];
  pub(super) const fn labels(self,reverse:bool)->(&'static[u8],&'static[u8]){
   let (first,second)=match self{
    Self::Temperature=>(b"CELSIUS".as_slice(),b"FAHRENHEIT".as_slice()),
@@ -23,6 +24,10 @@ impl UnitPair{
    Self::LitresUsGallons=>(b"LITRES".as_slice(),b"US GALLONS".as_slice()),
    Self::Speed=>(b"KM PER HOUR".as_slice(),b"MILES PER HOUR".as_slice()),
    Self::Area=>(b"SQUARE METRES".as_slice(),b"SQUARE FEET".as_slice()),
+   Self::GramsOunces=>(b"GRAMS".as_slice(),b"OUNCES".as_slice()),
+   Self::MillilitresUsOunces=>(b"MILLILITRES".as_slice(),b"US FL OUNCES".as_slice()),
+   Self::KilopascalsBar=>(b"KILOPASCALS".as_slice(),b"BAR".as_slice()),
+   Self::WattHoursKilojoules=>(b"WATT HOURS".as_slice(),b"KILOJOULES".as_slice()),
   };
   if reverse{(second,first)}else{(first,second)}
  }
@@ -38,6 +43,10 @@ impl UnitPair{
    Self::CentimetresInches=>(50,127), // 1 inch = 2.54 cm
    Self::LitresUsGallons=>(125_000_000,473_176_473), // 1 US gal = 3.785411784 L
    Self::Area=>(1_562_500,145_161), // 1 square foot = 0.09290304 m²
+   Self::GramsOunces=>(1_600_000,45_359_237), // 1 avoirdupois oz = 28.349523125 g
+   Self::MillilitresUsOunces=>(16_000_000,473_176_473), // 1 US fl oz = 29.5735295625 mL
+   Self::KilopascalsBar=>(1,100), // 1 bar = 100 kPa
+   Self::WattHoursKilojoules=>(18,5), // 1 Wh = 3.6 kJ
    _=>unreachable!(),
   };
   let (numerator,denominator)=if reverse{(d,n)}else{(n,d)};
@@ -105,10 +114,34 @@ mod tests{
     (UnitPair::LitresUsGallons,true)=>Ok((value*3785411784,1000000000)),
     (UnitPair::Area,false)=>Ok((value*100000000,9290304)),
     (UnitPair::Area,true)=>Ok((value*9290304,100000000)),
+    (UnitPair::GramsOunces,false)=>Ok((value*8000000000,226796185000)),
+    (UnitPair::GramsOunces,true)=>Ok((value*226796185000,8000000000)),
+    (UnitPair::MillilitresUsOunces,false)=>Ok((value*10000000000,295735295625)),
+    (UnitPair::MillilitresUsOunces,true)=>Ok((value*295735295625,10000000000)),
+    (UnitPair::KilopascalsBar,false)=>Ok((value,100)),
+    (UnitPair::KilopascalsBar,true)=>Ok((value*100,1)),
+    (UnitPair::WattHoursKilojoules,false)=>Ok((value*3600,1000)),
+    (UnitPair::WattHoursKilojoules,true)=>Ok((value*1000,3600)),
    }.and_then(|(n,d)|if (n/d).abs()>i128::from(LIMIT){Err(UnitError::Range)}
    else{Ok(Conversion{units:(n/d)as i64,truncated:n%d!=0})});
    assert_eq!(pair.convert(input,reverse),expected,"{pair:?}, {input}, {reverse}");
   }}}
+ }
+ #[test]fn additional_units_cover_exact_and_truncated_results_both_directions(){
+  for (p,input,reverse,units,truncated) in [
+   (UnitPair::GramsOunces,1000,false,35,true),(UnitPair::GramsOunces,1000,true,28349,true),
+   (UnitPair::MillilitresUsOunces,1000,false,33,true),(UnitPair::MillilitresUsOunces,1000,true,29573,true),
+   (UnitPair::KilopascalsBar,1000,false,10,false),(UnitPair::KilopascalsBar,1000,true,100000,false),
+   (UnitPair::WattHoursKilojoules,1000,false,3600,false),(UnitPair::WattHoursKilojoules,1000,true,277,true),
+   (UnitPair::GramsOunces,45359237,false,1600000,false),
+   (UnitPair::MillilitresUsOunces,473176473,false,16000000,false),
+  ]{assert_eq!(p.convert(input,reverse),Ok(Conversion{units,truncated}));}
+  for pair in UnitPair::ALL[8..].iter().copied(){
+   for reverse in [false,true]{
+    assert_eq!(pair.convert(-1,reverse),Err(UnitError::Negative));
+    assert_eq!(pair.convert(0,reverse),Ok(Conversion{units:0,truncated:false}));
+   }
+  }
  }
  #[test]fn formula_is_the_single_source_of_truth_and_truncates_only_after_affine_offset(){
   use UnitPair::*;

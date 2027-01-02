@@ -207,6 +207,30 @@ def verify_large_native_fields(image, fields, ink: bytes = bytes((38, 53, 80))) 
                     raise AssertionError(f"Enlarged native utility field clipped or obscured: {text!r} at {dx},{dy}")
 
 
+def verify_large_theme_compare(image, live: bool) -> None:
+    ink=bytes((236,246,255)) if live else bytes((38,53,80))
+    verify_large_native_fields(image,((42,254,145,"BASELINE"),(205,254,145,"CANDIDATE"),
+        (42,231,100,"LIGHT"),(205,231,100,"DARK")),ink)
+    for x,colors in ((42,((219,231,252),(247,249,255),(83,65,145))),
+                     (205,((13,21,42),(20,30,52),(57,80,153)))):
+        for i,color in enumerate(colors):
+            if color_at(image,x+101+15*i,image[1]-220)!=bytes(color):
+                raise AssertionError("Theme comparison swatch does not match its exact palette token")
+    if color_at(image,image[0]-6,4)!=bytes((20,30,52) if live else (247,249,255)):
+        raise AssertionError("Theme comparison did not keep applied and preview states separate")
+
+
+def verify_large_theme_gallery(image, live: bool) -> None:
+    ink=bytes((242,249,248)) if live else bytes((38,53,80))
+    verify_large_native_fields(image,((42,254,306,"DARK FAMILY"),(42,231,105,"FOCUS"),
+        (42,82,306,"GALLERY PREVIEW" if live else "APPLIED THEME SHOWN")),ink)
+    for i,color in enumerate(((38,49,54),(53,66,70),(25,34,38),(32,101,104),(242,249,248))):
+        if color_at(image,154+i*39,image[1]-220)!=bytes(color):
+            raise AssertionError("Enlarged theme swatch does not match candidate token")
+    if color_at(image,image[0]-6,4)!=bytes((25,34,38) if live else (247,249,255)):
+        raise AssertionError("Gallery preview changed applied state or failed to show actual candidate")
+
+
 def verify_large_layout_fields(image, page: str) -> None:
     """Read exact geometry and edge gaps with the enlarged native labels."""
     width,height=image[:2]
@@ -833,7 +857,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("decimal-calc-"):
         suffix=field.removeprefix("decimal-calc-")
         x,offset,count={"title":(36,281,144),"first":(124,254,136),"operator":(268,254,80),
-                        "value":(124,236,136),"status":(42,218,232),"point":(122,71,56)}[suffix]
+                        "value":(124,236,136),"status":(42,218,232),"point":(122,71,56),"unit-entry":(204,285,60)}[suffix]
         y=height-offset
     elif field.startswith("calculator-division-"):
         suffix=field.removeprefix("calculator-division-")
@@ -937,6 +961,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, y, count = (180 if side == "base" else 266), height - 194 + 18 * int(slot), 72
     elif field == "appearance-session":
         x, y, count = 198, height - 281, 144
+    elif field == "wallpaper-mode":
+        x,y,count=205,height-231,105
+    elif field == "wallpaper-position":
+        x,y,count=310,height-231,36
     elif field == "palette-count":
         x, y, count = 42, height - 62, 180
     elif field == "palette-recent-detail":
@@ -1063,7 +1091,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
     foreground = bytes((255, 255, 255) if white_ink else (36, 55, 84))
     if field.startswith(("dock-pins-swap-", "accent-detail-", "display-preset-", "overlap-detail-", "workspace-usage-", "layout-gap-", "layout-details-", "help-", "palette-refine-", "access-preset-", "organizer-placement-", "organizer-pair-", "organizer-focus-", "command-pin-", "calculator-", "decimal-calc-", "decimal-ratio-", "decimal-record-memory-", "decimal-summary-", "decimal-stats-", "decimal-history-", "decimal-memory-", "unit-review-", "unit-formula-", "percent-review-", "percent-summary-", "transform-recovery-", "converter-", "capacity-", "utility-", "placement-map-", "recipe-compare-", "recipe-token-", "contrast-review-", "contrast-detail-", "contrast-summary-", "contrast-delta-")) or field in (
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
-            "appearance-session", "style-compare-changes", "desktop-active-app",
+            "appearance-session", "wallpaper-mode", "wallpaper-position", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
             "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "palette-overflow-hint", "hindi-command-english", "hindi-command-category", "settings-title",
             "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "drag-settings-snap-off", "drag-settings-range", "drag-settings-scope", "drag-settings-axis", "drag-settings-files-free", "drag-settings-term-free", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
@@ -1587,6 +1615,15 @@ def pointer_window_acceptance(session: QemuSession, folder: Path, index: int,
     files_width = min(max(width * 49 // 100, 338), 786, width - 80)
     minimize_files=(45 + files_width - 45, 91)
     move_pointer(session, center, minimize_files)
+    hovered=session.shot(folder / f"desktop-{index}-files-title-hover.ppm")
+    if color_at(hovered,minimize_files[0]-7,97)!=bytes((247,159,60)):
+        raise AssertionError("Released pointer did not show the native Files title-control cue")
+    verify_text_pixels(hovered,"desktop-active-app","FILES ACTIVE")
+    verify_action_tooltip(hovered,max(8,min(minimize_files[0]-120,width-248)),110,"MINIMIZE FILES")
+    move_pointer(session,minimize_files,center)
+    if session.shot(folder / f"desktop-{index}-files-title-hover-cleared.ppm")!=restored:
+        raise AssertionError("Leaving the title control changed the actual Files desktop")
+    move_pointer(session,center,minimize_files)
     pointer_button(session, minimize_files, 1)
     pointer_button(session, minimize_files, 0)
     files_hidden=session.shot(folder / f"desktop-{index}-files-title-minimized.ppm")
@@ -3062,6 +3099,63 @@ def exercise_launcher_app_rows(session: QemuSession, folder: Path, size: tuple[i
             raise AssertionError(f"launcher did not dismiss after selecting {app}")
         verify_text_pixels(frame, "files-note", "HELLO INDIANOS")
     move_pointer(session, previous, center)
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    acknowledged_key(session,"tab","desktop Apps keyboard focus advanced")
+    park=(width-8,100);target=(100,height-130)
+    move_pointer(session,center,park)
+    verify_launcher_hover(session.shot(folder/"desktop-0-launcher-hover-before.ppm"),False)
+    move_pointer(session,park,target)
+    verify_launcher_hover(session.shot(folder/"desktop-0-launcher-hover-terminal.ppm"),True)
+    move_pointer(session,target,park)
+    verify_launcher_hover(session.shot(folder/"desktop-0-launcher-hover-cleared.ppm"),False)
+    move_pointer(session,park,target)
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(session.shot(folder/"desktop-0-launcher-hover-keyboard-files.ppm"),"desktop-active-app","FILES ACTIVE")
+    move_pointer(session,target,center)
+    dock=(320,height-25)
+    move_pointer(session,center,dock)
+    dock_hover=session.shot(folder/"desktop-0-dock-hover-terminal.ppm")
+    verify_dock_hover(dock_hover,True)
+    verify_dock_tooltip(dock_hover,(252,150),"SWITCH TO TERMINAL")
+    move_pointer(session,dock,center)
+    verify_dock_hover(session.shot(folder/"desktop-0-dock-hover-cleared.ppm"),False)
+
+
+def verify_action_tooltip(frame,left:int,top:int,expected:str,large:bool=False,contrast:bool=False) -> None:
+    ink=bytes((255,255,255) if contrast else (38,53,80))
+    if large:
+        verify_large_native_fields(frame,((left+10,frame[1]-top-3,220,expected),),ink)
+    else:
+        for dy in range(14):
+            for dx in range(220):
+                cell,bit=divmod(dx,12)
+                lit=cell<len(expected) and bit<10 and GLYPHS[expected[cell]][dy//2]&(1<<(4-bit//2))
+                if (color_at(frame,left+10+dx,top+6+dy)==ink)!=bool(lit):
+                    raise AssertionError("Action tooltip did not show the complete exact label")
+
+
+def verify_dock_tooltip(frame,tile:tuple[int,int],expected:str,large:bool=False,contrast:bool=False) -> None:
+    width,height=frame[:2]
+    left=max(8,min(tile[0]+tile[1]//2-120,width-248))
+    verify_action_tooltip(frame,left,height-73,expected,large,contrast)
+
+
+def verify_dock_hover(frame,hovered:bool) -> None:
+    height=frame[1]
+    if color_at(frame,272,height-14)!=bytes((247,159,60) if hovered else (247,249,255)):
+        raise AssertionError("Dock released-pointer cue changed independently of its hover target")
+    if color_at(frame,140,height-11)!=bytes((255,255,255)):
+        raise AssertionError("Dock hover displaced the actual active application marker")
+    verify_text_pixels(frame,"desktop-active-app","FILES ACTIVE")
+
+
+def verify_launcher_hover(frame,hovered:bool) -> None:
+    height=frame[1]
+    if color_at(frame,34,height-130)!=bytes((247,159,60) if hovered else (215,224,255)):
+        raise AssertionError("Released launcher pointer cue did not match the hovered row")
+    if not launcher_has_focus(frame,40,height-177):
+        raise AssertionError("Released launcher pointer motion changed keyboard focus")
+    verify_text_pixels(frame,"desktop-active-app","FILES ACTIVE")
 
 
 def launcher_has_focus(frame: tuple[int, int, bytes], x: int, y: int) -> bool:
@@ -3569,6 +3663,50 @@ def exercise_theme_studio(session: QemuSession, folder: Path, size: tuple[int, i
     history_click(status)
     move_pointer(session, pointer, center)
     verify_crystal_light(screen("style-detail-closed"))
+
+
+def verify_wallpaper_profile(frame, mode: str, *, style_ui: bool=True) -> None:
+    """Exact original Crystal Light gradient stops and independent row oracle."""
+    w,h=frame[:2];span=h-1
+    top=(219,231,252);bottom=(246,233,248)
+    for y in (65,h//3,h//2-1,h//2,h-66):
+        distance=min(y,span-y)
+        if mode=="HORIZON":weight=distance*span//(span//2)
+        elif mode=="GLOW":weight=span-distance*span//(span//2)
+        elif mode=="GRADIENT":weight=y
+        else:raise AssertionError("unknown native wallpaper profile")
+        expected=bytes((a*(span-weight)+b*weight)//span for a,b in zip(top,bottom))
+        if color_at(frame,w-2,y)!=expected:
+            raise AssertionError(f"wallpaper {mode} actual row {y} differs from exact stop interpolation")
+    if style_ui:
+        verify_text_pixels(frame,"wallpaper-mode",mode)
+        verify_text_pixels(frame,"wallpaper-position",{"GRADIENT":"1/5","HORIZON":"4/5","GLOW":"5/5"}[mode])
+
+
+def exercise_wallpaper_profiles(session: QemuSession, folder: Path, size: tuple[int,int]) -> None:
+    """Actual physical native style previews, then cancel to the original theme."""
+    width,height=size;pointer=(width//2,height//2);park=(width//2,height-12)
+    def click(target):
+        nonlocal pointer
+        move_pointer(session,pointer,target)
+        pointer_button(session,target,1);pointer_button(session,target,0)
+        pointer=target
+    def shot(name):
+        nonlocal pointer
+        move_pointer(session,pointer,park);pointer=park
+        return session.shot(folder/f"desktop-0-style-wallpaper-{name}.ppm")
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    click((84,height-90));click((84,height-57));click((245,height-102))
+    verify_wallpaper_profile(shot("baseline"),"GRADIENT")
+    for _ in range(3):click((100,height-157))
+    verify_wallpaper_profile(shot("horizon"),"HORIZON")
+    click((100,height-157));verify_wallpaper_profile(shot("glow"),"GLOW")
+    click((100,height-102))
+    verify_wallpaper_profile(shot("canceled"),"GRADIENT",style_ui=False)
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    # The following Theme Workshop starts at center; do not leave the
+    # physical pointer parked over the dock after the canceled preview.
+    move_pointer(session, pointer, (width//2, height//2))
 
 
 def exercise_minimal_pearl(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
@@ -5175,23 +5313,23 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     opened = shot("pointer-open")
     verify_text_pixels(opened, "settings-title", "COMMAND PALETTE", (0, -35))
     verify_text_pixels(opened, "search-files", "OPEN FILES", (0, -85))
-    verify_text_pixels(opened, "palette-count", "31 RESULTS 1/8 ")
+    verify_text_pixels(opened, "palette-count", "32 RESULTS 1/8 ")
     click(park, (250, height - 80))
     second = shot("next-page")
     verify_text_pixels(second, "search-files", "ACCESSIBILITY", (0, -85))
-    verify_text_pixels(second, "palette-count", "31 RESULTS 2/8 ")
+    verify_text_pixels(second, "palette-count", "32 RESULTS 2/8 ")
     click(park, (250, height - 80))
     third = shot("third-page")
     verify_text_pixels(third, "search-files", "WINDOW ORGANIZER", (0, -85))
-    verify_text_pixels(third, "palette-count", "31 RESULTS 3/8 ")
+    verify_text_pixels(third, "palette-count", "32 RESULTS 3/8 ")
     click(park, (250, height - 80))
     fourth = shot("fourth-page")
     verify_text_pixels(fourth, "search-files", "REVIEW SAVED", (0, -85))
-    verify_text_pixels(fourth, "palette-count", "31 RESULTS 4/8 ")
+    verify_text_pixels(fourth, "palette-count", "32 RESULTS 4/8 ")
     click(park, (250, height - 80))
     fifth = shot("fifth-page")
     verify_text_pixels(fifth, "search-files", "DESKTOP TOUR", (0, -85))
-    verify_text_pixels(fifth, "palette-count", "31 RESULTS 5/8 ")
+    verify_text_pixels(fifth, "palette-count", "32 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Opt into review without changing page.
     verify_text_pixels(shot("review-mode"), "settings-title", "REVIEW RESULTS", (0, -35))
     click(park, (100, height - 210))
@@ -5203,7 +5341,7 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)  # No focused action; stays in preview.
     verify_text_pixels(shot("review-inert"), "settings-title", "COMMAND REVIEW", (0, -35))
     click(park, (100, height - 80))
-    verify_text_pixels(shot("review-canceled"), "palette-count", "31 RESULTS 5/8 ")
+    verify_text_pixels(shot("review-canceled"), "palette-count", "32 RESULTS 5/8 ")
     click(park, (285, height - 57))  # Return to ordinary direct selection.
     click(park, (250, height - 80))
     last_page = shot("sixth-page")
@@ -5211,20 +5349,21 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(last_page, "search-files", "CALCULATOR", (0, -53))
     verify_text_pixels(last_page, "search-files", "CONVERTER", (0, -21))
     verify_text_pixels(last_page, "search-files", "DATA SIZE", (0, 11))
-    verify_text_pixels(last_page, "palette-count", "31 RESULTS 6/8 ")
+    verify_text_pixels(last_page, "palette-count", "32 RESULTS 6/8 ")
     click(park, (250, height - 80))
     dock_page = shot("seventh-page")
     verify_text_pixels(dock_page, "search-files", "DOCK QUICK", (0, -85))
     verify_text_pixels(dock_page, "search-files", "DOCK PINS", (0, -53))
     verify_text_pixels(dock_page, "search-files", "HINDI LABELS", (0, -21))
     verify_text_pixels(dock_page, "search-files", "SESSION CHANGES", (0, 11))
-    verify_text_pixels(dock_page, "palette-count", "31 RESULTS 7/8 ")
+    verify_text_pixels(dock_page, "palette-count", "32 RESULTS 7/8 ")
     click(park,(250,height-80))
     focus_page=shot("eighth-page")
     verify_text_pixels(focus_page,"search-files","FOCUS LAYOUT",(0,-85))
     verify_text_pixels(focus_page,"search-files","DECIMAL MODE",(0,-53))
     verify_text_pixels(focus_page,"palette-visibility-result","WINDOW VISIBILITY",(0,64))
-    verify_text_pixels(focus_page,"palette-count","31 RESULTS 8/8 ")
+    verify_text_pixels(focus_page,"palette-visibility-result","UNIT CONVERSIONS",(0,96))
+    verify_text_pixels(focus_page,"palette-count","32 RESULTS 8/8 ")
 
     click(park, (90, height - 273))
     returned = shot("query-restored")
@@ -5534,6 +5673,28 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session, "ret", selected)
     verify_text_pixels(shot("about-opened"), "settings-title", "ABOUT INDIANOS")
     acknowledged_key(session, "a", "desktop Settings closed")
+    search()
+    click(park,(260,height-240))
+    for key in (*"unit","spc",*"conversions"):
+        acknowledged_key(session,key,query_ack)
+    verify_text_pixels(shot("unit-conversions-search"),"search-files","UNIT CONVERSIONS",(0,-85))
+    acknowledged_key(session,"ret",selected)
+    verify_text_pixels(shot("unit-conversions-opened"),"settings-title","UNIT CONVERTER")
+    click(park,(100,height-58))
+    edited=shot("unit-conversions-edit")
+    verify_text_pixels(edited,"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(edited,"decimal-calc-unit-entry","UNITS")
+    utility_keys(session,"1","0","0")
+    click(park,(230,height-278))
+    verify_text_pixels(shot("unit-conversions-direct"),"settings-title","UNIT CONVERTER")
+    click(park,(100,height-236))
+    verify_text_pixels(shot("unit-conversions-value"),"unit-review-result","212")
+    click(park,(100,height-90));click(park,(100,height-58))
+    returned=shot("unit-conversions-return")
+    verify_text_pixels(returned,"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(returned,"decimal-calc-unit-entry","UNITS")
+    verify_text_pixels(returned,"decimal-calc-value","100")
+    acknowledged_key(session,"a","desktop Settings closed")
 
     move_pointer(session, park, center)
 
@@ -6694,6 +6855,24 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
             click(utility_park,(250,height-90))
             verify_text_pixels(shot("unit-review-us-gallons"),"unit-review-result","378.541")
         click(utility_park,(100,height-90))
+    click(utility_park,(250,height-90))
+    verify_text_pixels(shot("unit-review-extra-menu"),"settings-title","ADDITIONAL UNITS")
+    for name,offset,forward,reverse in (("grams",236,"3.527","2834.952"),
+                                       ("millilitres",203,"3.381","2957.352"),
+                                       ("pressure",169,"1","10000"),("energy",135,"360","27.777")):
+        click(utility_park,(100,height-offset))
+        verify_text_pixels(shot("unit-extra-"+name),"unit-review-result",forward)
+        if name=="energy":
+            click(utility_park,(250,height-58))
+            formula=shot("unit-extra-energy-formula")
+            verify_text_pixels(formula,"unit-formula-numerator","18")
+            verify_text_pixels(formula,"unit-formula-denominator","5")
+            click(utility_park,(100,height-90))
+        click(utility_park,(250,height-90))
+        verify_text_pixels(shot("unit-extra-"+name+"-reverse"),"unit-review-result",reverse)
+        click(utility_park,(100,height-90))
+    # Returning across all three pages preserves the exact decimal input.
+    click(utility_park,(100,height-90))
     click(utility_park,(100,height-90));click(utility_park,(100,height-90));click(utility_park,(100,height-90))
     verify_text_pixels(shot("unit-review-more-input-kept"),"decimal-calc-value","100")
     click(utility_park,(310,height-274));click(utility_park,(250,height-58));press("ret",selected)
@@ -8878,6 +9057,63 @@ def exercise_desktop_settings(session: QemuSession, folder: Path, size: tuple[in
     click((84,height-57))
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     verify_crystal_light(shot("contrast-large-unchanged"))
+    # Style Studio keeps every enlarged control independently clickable.
+    acknowledged_key(session,"a","R031.1 application launcher OPEN")
+    for _ in range(3):
+        acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    acknowledged_key(session,"up","desktop Apps keyboard focus advanced")
+    acknowledged_key(session,"ret","desktop Apps keyboard selection acknowledged")
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_compare(shot("theme-large-baseline"),False)
+    click((100,height-143))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_compare(shot("theme-large-preview"),True)
+    click((100,height-143))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_compare(shot("theme-large-stopped"),False)
+    click((245,height-102))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("style-large-baseline"),((42,254,145,"FOCUS ACCENT"),
+        (205,254,145,"WALLPAPER"),(65,231,120,"AMBER"),(205,231,100,"GRADIENT"),(310,231,42,"1/5")))
+    click((245,height-168))
+    for _ in range(3):click((100,height-142))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("style-large-horizon"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    click((245,height-194));click((100,height-90))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("style-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    click((245,height-64))
+    click((245,height-157));click((100,height-157))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_gallery(shot("gallery-large-focus"),False)
+    click((100,height-130))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_theme_gallery(shot("gallery-large-live"),True)
+    click((100,height-130));click((100,height-102))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("gallery-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    # Workshop earlier restored A and explicitly cleared B. Inspect that
+    # same shelf without capturing, undoing or applying any recipe.
+    click((100,height-64));click((245,height-194))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("recipe-large-recovery"),((42,249,145,"UNDO SLOTS"),(205,249,145,"REDO SLOTS"),
+        (66,226,121,"LIGHT"),(66,203,121,"DARK"),(205,226,145,"NONE")))
+    click((100,height-103))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("recipe-large-compare"),((42,249,145,"SLOT A"),(205,249,145,"SLOT B"),
+        (42,226,145,"LIGHT"),(205,226,145,"NONE"),(42,111,145,"APPLIED")))
+    click((245,height-70))
+    move_pointer(session,pointer,park);pointer=park
+    rgb=shot("recipe-large-tokens")
+    for i,a in enumerate(("DBE7FC","F6E9F8","F7F9FF","ECF1FD","534191","F79F3C")):
+        verify_large_native_fields(rgb,((162,230-24*i,90,a),(264,230-24*i,90,"NONE")))
+    click((100,height-70));click((100,height-70));click((100,height-130));click((100,height-194))
+    move_pointer(session,pointer,park);pointer=park
+    verify_large_native_fields(shot("recipe-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    click((100,height-90))
+    acknowledged_key(session,"a","R031.1 application launcher CLOSED")
+    verify_crystal_light(shot("style-large-canceled"))
     # Long indexed keywords must stay readable without executing the route.
     acknowledged_key(session,"a","R031.1 application launcher OPEN")
     acknowledged_key(session,"s","desktop Apps search opened")
@@ -9930,9 +10166,10 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
     verify_dock_pin_label(restored, True, "TERMINAL")
 
     # Native diagnostic and utility pins reuse the same preview/apply
-    # transaction. Empty -> Previous wraps to Visibility, Decimal Mode, Focus Layout, Favorites, Status, Recent, then Data Size.
+    # transaction. Empty -> Previous wraps to Unit Tools, Visibility, Decimal Mode,
+    # Focus Layout, Favorites, Status, Recent, then Data Size.
     before_utility_pin = len(session.output)
-    for steps, label in ((1,"VISIBILITY"),(2,"DECIMAL MODE"),(3,"FOCUS LAYOUT"),(4,"FAVORITES"),(5,"STATUS"),(6,"RECENT")):
+    for steps, label in ((1,"UNIT TOOLS"),(2,"VISIBILITY"),(3,"DECIMAL MODE"),(4,"FOCUS LAYOUT"),(5,"FAVORITES"),(6,"STATUS"),(7,"RECENT")):
         capture = dock_pin_capture_label(label)
         click((panel_x + 65, height - 152))  # Edit Left
         click((panel_x + 100, height - 126))  # Unpin Preview
@@ -9946,7 +10183,9 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         click((panel_x + 65, height - 185))
         park()
         opened = shot(capture + "-open")
-        if label == "STATUS":
+        if label == "UNIT TOOLS":
+            verify_text_pixels(opened,"settings-title","UNIT CONVERTER")
+        elif label == "STATUS":
             verify_text_pixels(opened, "status-tray-title", "DESKTOP STATUS")
         elif label == "FOCUS LAYOUT":
             verify_text_pixels(opened,"organizer-title","FOCUS LAYOUT")
@@ -9967,7 +10206,7 @@ def exercise_dock_quick_actions(session: QemuSession, folder: Path, size: tuple[
         verify_dock_pin_label(shot(capture + "-undo"), False, "APP SEARCH")
     click((panel_x + 65, height - 152))  # Edit Left
     click((panel_x + 100, height - 126))  # Unpin Preview
-    for _ in range(7):
+    for _ in range(8):
         click((panel_x + 100, height - 180))  # Previous -> Data Size
     park()
     verify_text_pixels(shot("pins-utility-preview"), "settings-title", "PREVIEW DATA SIZE", (width - 353, 66))
@@ -10045,6 +10284,14 @@ def exercise_desktop_status_tray(session: QemuSession, folder: Path, size: tuple
     acknowledged_key(session,"2","R031.1 user switched to Terminal app")
     acknowledged_key(session,"1","R031.1 user switched to Files app")
     baseline = shot("baseline")
+    move(status)
+    status_hover=shot("hover-tooltip")
+    verify_action_tooltip(status_hover,width-248,49,"DESKTOP STATUS")
+    move(center)
+    status_cleared=shot("hover-cleared")
+    verify_text_pixels(status_cleared,"desktop-active-app","FILES ACTIVE")
+    if status_cleared!=baseline:
+        raise AssertionError("Released status hover changed desktop state")
     click(status)
     overview = shot("overview")
     line(overview, panel + 16, 73, "DESKTOP STATUS")
@@ -10516,6 +10763,18 @@ def verify_switcher_cancel_button(frame, *, large: bool=False) -> None:
                 raise AssertionError("Switcher Cancel control lost a glyph or its background")
 
 
+def verify_switcher_hover(frame, target: str, *, large: bool=False) -> None:
+    width,height=frame[:2];left=(width-432)//2;top=(height-(204 if large else 176))//2
+    accent=bytes((105,216,255) if large else (247,159,60))
+    y=top+(16 if target=="cancel" else 58)
+    if color_at(frame,left+417,y)!=accent:
+        raise AssertionError("Switcher hover edge is missing")
+    pitch=56 if large else 42
+    if (color_at(frame,left+17,top+50)!=bytes((236,241,253)) or
+            color_at(frame,left+17,top+50+pitch)!=bytes((83,65,145))):
+        raise AssertionError("Unpressed hover changed switcher keyboard selection")
+
+
 def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     opened = "desktop Window Switcher opened"
     selection = "desktop Window Switcher selection changed"
@@ -10559,6 +10818,15 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     verify_switcher_geometry(active, 1)
     verify_text_pixels(active, "switcher-footer", "TAB MOVE  ENTER SWITCH  A CANCEL")
     verify_text_pixels(active, "desktop-active-app", "FILES ACTIVE")
+    # Released motion offers a distinct cue, not a selection or activation.
+    hover=((width-432)//2+35,(height-176)//2+68)
+    move_pointer(session,park,hover)
+    hovered=shot("unpressed-hover")
+    verify_switcher_hover(hovered,"files")
+    verify_text_pixels(hovered,"desktop-active-app","FILES ACTIVE")
+    move_pointer(session,hover,park)
+    cleared=shot("unpressed-hover-cleared")
+    selected(cleared,1);verify_switcher_geometry(cleared,1)
     acknowledged_key(session, "tab", selection)
     changed_selection = shot("selection")
     selected(changed_selection, 0)
@@ -10572,6 +10840,7 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     verify_switcher_cancel_button(shot("explicit-cancel-ready"))
     target=((width-432)//2+370,(height-176)//2+20)
     move_pointer(session,park,target)
+    verify_switcher_hover(shot("explicit-cancel-hover"),"cancel")
     pointer_button(session,target,1)
     since=len(session.output)
     pointer_button(session,target,0)
@@ -10653,6 +10922,7 @@ def boot(qemu: str, iso: Path, ovmf: Path, disk: Path, folder: Path, index: int)
             exercise_launcher_backdrop(session, folder, frame[:2])
             exercise_launcher_arrows(session, folder, frame[:2])
             exercise_theme_studio(session, folder, frame[:2])
+            exercise_wallpaper_profiles(session, folder, frame[:2])
             exercise_theme_workshop(session, folder, frame[:2])
             exercise_minimal_pearl(session, folder, frame[:2])
             exercise_app_search(session, folder, frame[:2])

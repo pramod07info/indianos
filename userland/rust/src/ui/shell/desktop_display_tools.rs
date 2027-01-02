@@ -26,10 +26,10 @@ impl Preset {
 }
 pub(super) const DISPLAY_INDEX: usize = 6;
 pub(super) const DISPLAY_ENTRY: LauncherChoice = ((248,104,100,32),L::Settings(SettingsPage::DisplayTools(Page::Home)),b"TOOLS",b"");
-const fn link(x:i32,y:i32,w:i32,page:Page,label:&'static [u8])->LauncherChoice {
+const fn link(x:i16,y:i16,w:i16,page:Page,label:&'static [u8])->LauncherChoice {
     ((x,y,w,28),L::Settings(SettingsPage::DisplayTools(page)),label,b"")
 }
-const fn button(x:i32,w:i32,a:Action,label:&'static [u8])->LauncherChoice {
+const fn button(x:i16,w:i16,a:Action,label:&'static [u8])->LauncherChoice {
     ((x,147,w,28),L::DisplayTool(a),label,b"")
 }
 const BACK:LauncherChoice=link(32,108,316,Page::Home,b"BACK TO TOOLS");

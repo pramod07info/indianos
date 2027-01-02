@@ -33,6 +33,10 @@ fn capture(m:&mut Manager,out:&Path,name:&str){
     let (w,h)=m.dimensions();
     // Park clear of left desktop panels, title text and both window maps.
     pointer(m,w-8,100,0);
+    capture_scene(m,out,name);
+}
+fn capture_scene(m:&Manager,out:&Path,name:&str){
+    let (w,h)=m.dimensions();
     if std::env::args_os().nth(2).as_deref()==Some(std::ffi::OsStr::new("--benchmark")){
         // Host-only opt-in measurement: no screenshot I/O in timed loop.
         // Optional exact scenario names allow paired runs over the same
@@ -74,6 +78,16 @@ fn main(){
         let mut files=manager(w,h);
         capture(&mut files,out,"files-title-before-minimize");
         let ww=if w==640{338}else{627};
+        pointer(&mut files,ww,91,0);capture_scene(&files,out,"files-title-hover");
+        capture(&mut files,out,"files-title-hover-cleared");
+        if w==1280{
+            pointer(&mut files,ww+24,91,0);capture_scene(&files,out,"files-title-tile-hover");
+            capture(&mut files,out,"files-title-tile-cleared");
+        }else{
+            // No tile hitbox at this width, preserving the same original title.
+            pointer(&mut files,ww+24,91,0);capture_scene(&files,out,"files-title-tile-hover");
+            capture(&mut files,out,"files-title-tile-cleared");
+        }
         click(&mut files,ww,91);capture(&mut files,out,"files-title-minimized");
         click(&mut files,145,h-25);capture(&mut files,out,"files-title-restored");
 
@@ -179,6 +193,12 @@ fn main(){
         click(&mut focus,94,h-255);capture(&mut focus,out,"focus-layout-files-review");
         click(&mut focus,94,h-72);capture(&mut focus,out,"focus-layout-cancelled");
 
+        let mut tip=manager(w,h);
+        capture(&mut tip,out,"status-tooltip-before");
+        pointer(&mut tip,w-90,22,0);capture_scene(&tip,out,"status-tooltip-hover");
+        capture(&mut tip,out,"status-tooltip-cleared");
+        click(&mut tip,w-90,22);capture(&mut tip,out,"status-tooltip-open");
+
         let mut status=manager(w,h);
         click(&mut status,602,h-24);click(&mut status,94,h-72);
         click(&mut status,278,h-255);click(&mut status,278,h-72);
@@ -191,6 +211,17 @@ fn main(){
         status.control(&[b'P',1]).expect("real focus invalidation");
         capture(&mut status,out,"focus-layout-pin-stale");
 
+        let mut units=manager(w,h);
+        key(&mut units,b'a');key(&mut units,b's');click(&mut units,260,h-240);
+        query(&mut units,b"unit conversions");capture(&mut units,out,"unit-conversions-search");
+        key(&mut units,b'\n');capture(&mut units,out,"unit-conversions-opened");
+        click(&mut units,100,h-58);capture(&mut units,out,"unit-conversions-edit");
+        for &k in b"100"{units.control(&[b'U',k]).expect("unit conversion entry");}
+        click(&mut units,230,h-278);capture(&mut units,out,"unit-conversions-direct");
+        click(&mut units,100,h-236);capture(&mut units,out,"unit-conversions-value");
+        click(&mut units,100,h-90);click(&mut units,100,h-58);
+        capture(&mut units,out,"unit-conversions-return");
+
         let mut decimal=manager(w,h);
         key(&mut decimal,b'a');key(&mut decimal,b's');click(&mut decimal,260,h-240);
         query(&mut decimal,b"math");key(&mut decimal,b'\n');
@@ -201,6 +232,24 @@ fn main(){
         capture(&mut decimal,out,"decimal-mode-exact");
         for &k in b"x7/3="{decimal.control(&[b'U',k]).expect("physical decimal action");}
         capture(&mut decimal,out,"decimal-mode-truncated");
+        for &k in b"x100"{decimal.control(&[b'U',k]).expect("conversion input");}
+        click(&mut decimal,310,h-274);click(&mut decimal,250,h-58);
+        click(&mut decimal,250,h-90);click(&mut decimal,250,h-90);
+        capture(&mut decimal,out,"unit-extra-menu");
+        for (slot,name) in ["grams","millilitres","pressure","energy"].iter().enumerate(){
+            click(&mut decimal,100,h-236+34*slot as u16);
+            capture(&mut decimal,out,&format!("unit-extra-{name}"));
+            if *name=="energy"{
+                click(&mut decimal,250,h-58);
+                capture(&mut decimal,out,"unit-extra-energy-formula");
+                click(&mut decimal,100,h-90);
+            }
+            click(&mut decimal,250,h-90);
+            capture(&mut decimal,out,&format!("unit-extra-{name}-reverse"));
+            click(&mut decimal,100,h-90);
+        }
+        for _ in 0..4{click(&mut decimal,100,h-90);}
+        capture(&mut decimal,out,"unit-extra-input-kept");
         click(&mut decimal,310,h-62);capture(&mut decimal,out,"decimal-mode-integer-return");
 
         let mut m=manager(w,h);
@@ -268,6 +317,13 @@ fn main(){
         click(&mut m,470,h-72);
         capture(&mut m,out,"layout-review-return");
 
+        let mut m=manager(w,h);
+        key(&mut m,b'a');click(&mut m,84,h-90);click(&mut m,84,h-57);
+        click(&mut m,245,h-102);capture(&mut m,out,"wallpaper-baseline");
+        for _ in 0..3{click(&mut m,100,h-157);}
+        capture(&mut m,out,"wallpaper-horizon");
+        click(&mut m,100,h-157);capture(&mut m,out,"wallpaper-glow");
+        click(&mut m,100,h-102);capture(&mut m,out,"wallpaper-canceled");
         let mut m=manager(w,h);
         key(&mut m,b'a');click(&mut m,84,h-90);click(&mut m,84,h-57);
         click(&mut m,245,h-102);click(&mut m,86,h-76);
@@ -495,6 +551,69 @@ fn main(){
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si-boundary");
 
         let mut m=manager(w,h);
+        m.control(b"WO").expect("open standard switcher");
+        capture(&mut m,out,"switcher-hover-before");
+        pointer(&mut m,(w-432)/2+35,(h-176)/2+68,0);
+        capture_scene(&m,out,"switcher-hover-files");
+        pointer(&mut m,(w-432)/2+340,(h-176)/2+16,0);
+        capture_scene(&m,out,"switcher-hover-cancel");
+        capture(&mut m,out,"switcher-hover-cleared");
+
+        let mut hover=manager(w,h);
+        key(&mut hover,b'a');key(&mut hover,b'\t');
+        capture(&mut hover,out,"launcher-hover-before");
+        pointer(&mut hover,100,h-130,0);capture_scene(&hover,out,"launcher-hover-terminal");
+        capture(&mut hover,out,"launcher-hover-cleared");
+        pointer(&mut hover,100,h-130,0);key(&mut hover,b'\n');
+        capture(&mut hover,out,"launcher-hover-keyboard-files");
+        pointer(&mut hover,320,h-25,0);capture_scene(&hover,out,"dock-hover-terminal");
+        capture(&mut hover,out,"dock-hover-cleared");
+        pointer(&mut hover,180,h-25,0);capture_scene(&hover,out,"dock-tooltip-active-files");
+        key(&mut hover,b'2');key(&mut hover,b'm');
+        pointer(&mut hover,320,h-25,0);capture_scene(&hover,out,"dock-tooltip-restore");
+        capture(&mut hover,out,"dock-tooltip-restore-cleared");
+        pointer(&mut hover,95,h-25,0);capture_scene(&hover,out,"dock-tooltip-apps");
+        pointer(&mut hover,467,h-25,0);capture_scene(&hover,out,"dock-tooltip-settings");
+        pointer(&mut hover,553,h-25,0);capture_scene(&hover,out,"dock-tooltip-more");
+        pointer(&mut hover,602,h-25,0);capture_scene(&hover,out,"dock-tooltip-windows");
+
+        let mut style=manager(w,h);
+        key(&mut style,b'a');key(&mut style,b'g');click(&mut style,115,h-237);
+        click(&mut style,275,h-274);click(&mut style,110,h-200);
+        click(&mut style,110,h-242);click(&mut style,110,h-118);click(&mut style,110,h-149);
+        key(&mut style,b'a');
+        pointer(&mut style,320,h-25,0);capture_scene(&style,out,"dock-tooltip-large");
+        key(&mut style,b'a');
+        for _ in 0..3{key(&mut style,0x10);}
+        key(&mut style,b'\n');key(&mut style,0x10);key(&mut style,b'\n');
+        capture(&mut style,out,"theme-large-baseline");
+        click(&mut style,100,h-143);capture(&mut style,out,"theme-large-preview");
+        click(&mut style,100,h-143);capture(&mut style,out,"theme-large-stopped");
+        click(&mut style,245,h-102);capture(&mut style,out,"style-large-baseline");
+        click(&mut style,245,h-168);
+        for _ in 0..3{click(&mut style,100,h-142);}
+        capture(&mut style,out,"style-large-horizon");
+        click(&mut style,245,h-194);click(&mut style,100,h-90);
+        capture(&mut style,out,"style-large-return");
+        click(&mut style,245,h-64);
+        click(&mut style,245,h-157);click(&mut style,100,h-157);
+        capture(&mut style,out,"gallery-large-focus");
+        click(&mut style,100,h-130);capture(&mut style,out,"gallery-large-live");
+        click(&mut style,100,h-130);click(&mut style,100,h-102);
+        capture(&mut style,out,"gallery-large-return");
+        click(&mut style,100,h-64);capture(&mut style,out,"recipe-large-empty");
+        click(&mut style,100,h-142);click(&mut style,245,h-168);click(&mut style,245,h-142);
+        capture(&mut style,out,"recipe-large-draft");
+        click(&mut style,100,h-116);capture(&mut style,out,"recipe-large-preview");
+        click(&mut style,245,h-116);capture(&mut style,out,"recipe-large-stop");
+        click(&mut style,245,h-194);capture(&mut style,out,"recipe-large-recovery");
+        click(&mut style,100,h-103);capture(&mut style,out,"recipe-large-compare");
+        click(&mut style,245,h-70);capture(&mut style,out,"recipe-large-tokens");
+        click(&mut style,100,h-70);capture(&mut style,out,"recipe-large-compare-return");
+        click(&mut style,100,h-70);click(&mut style,100,h-130);
+        click(&mut style,100,h-194);
+        click(&mut style,100,h-90);key(&mut style,b'a');capture(&mut style,out,"style-large-canceled");
+        let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
         click(&mut m,275,h-274);click(&mut m,110,h-200);
         click(&mut m,110,h-242);click(&mut m,110,h-118);click(&mut m,110,h-149);
@@ -503,6 +622,9 @@ fn main(){
         click(&mut m,96,h-164);capture(&mut m,out,"app-search-large-query");
         click(&mut m,60,h-25);
         m.control(b"WO").expect("open enlarged switcher");capture(&mut m,out,"window-switcher-large-labels");
+        pointer(&mut m,(w-432)/2+35,(h-204)/2+70,0);
+        capture_scene(&m,out,"switcher-hover-large-files");
+        capture(&mut m,out,"switcher-hover-large-cleared");
         click(&mut m,(w-432)/2+100,(h-204)/2+149);
         capture(&mut m,out,"window-switcher-large-pointer-activated");
         key(&mut m,b'1');key(&mut m,b'a');

@@ -10,7 +10,7 @@ import tempfile
 import sys
 
 from test_normal_desktop_qemu import (
-    verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
+    verify_switcher_hover, verify_launcher_hover, verify_dock_hover, verify_dock_tooltip, verify_action_tooltip, verify_wallpaper_profile, verify_large_theme_gallery, verify_large_theme_compare, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
     verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
@@ -27,6 +27,20 @@ def verify(output: Path, width: int, height: int) -> None:
     files_hidden=frame("files-title-minimized")
     files_restored=frame("files-title-restored")
     ww=338 if width==640 else 627
+    if color_at(frame("files-title-hover"),ww-7,97)!=bytes((247,159,60)):
+        raise AssertionError("Files title hover did not paint its separate cue")
+    verify_text_pixels(frame("files-title-hover"),"desktop-active-app","FILES ACTIVE")
+    verify_action_tooltip(frame("files-title-hover"),max(8,min(ww-120,width-248)),110,"MINIMIZE FILES")
+    if frame("files-title-hover-cleared")!=files_before or frame("files-title-tile-cleared")!=files_before:
+        raise AssertionError("Title hover changed the native window or its active state")
+    tile=frame("files-title-tile-hover")
+    expected=bytes((247,159,60)) if width==1280 else color_at(files_before,ww+17,97)
+    if color_at(tile,ww+17,97)!=expected:
+        raise AssertionError("Title cue ignored tile availability")
+    if width==1280:
+        verify_action_tooltip(tile,max(8,min(ww+24-120,width-248)),110,"TILE WINDOWS")
+    elif color_at(tile,ww+24-110,116)!=color_at(files_before,ww+24-110,116):
+        raise AssertionError("Unavailable tile action displayed a tooltip")
     if color_at(files_before,ww,91)!=bytes((255,255,255)):
         raise AssertionError("Files title minimize glyph missing")
     verify_text_pixels(files_hidden,"desktop-active-app","TERMINAL ACTIVE")
@@ -201,6 +215,11 @@ def verify(output: Path, width: int, height: int) -> None:
     for field,value in (("first","9"),("operator","ADD"),("value","0"),("status","ENTER SECOND NUMBER")):
         verify_text_pixels(integer,"calculator-"+field,value)
 
+    verify_action_tooltip(frame("status-tooltip-hover"),width-248,49,"DESKTOP STATUS")
+    verify_text_pixels(frame("status-tooltip-cleared"),"desktop-active-app","FILES ACTIVE")
+    if frame("status-tooltip-cleared")!=frame("status-tooltip-before"):
+        raise AssertionError("Status tooltip changed persistent desktop state")
+    verify_text_pixels(frame("status-tooltip-open"),"status-tray-title","DESKTOP STATUS")
     ready=frame("focus-status-ready")
     verify_text_pixels(ready,"status-tray-title","DESKTOP STATUS")
     verify_text_pixels(ready,"status-tray-detail","FOCUS RESTORE READY",(0,69))
@@ -213,6 +232,57 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_hindi_switcher(frame("hindi-window-switcher"),enabled=True)
     verify_hindi_title(frame("hindi-terminal-title"),"TERMINAL",enabled=True)
     verify_hindi_title(frame("hindi-title-restored"),"FILES",enabled=False)
+    for name,mode in (("wallpaper-baseline","GRADIENT"),("wallpaper-horizon","HORIZON"),("wallpaper-glow","GLOW")):
+        verify_wallpaper_profile(frame(name),mode)
+    verify_wallpaper_profile(frame("wallpaper-canceled"),"GRADIENT",style_ui=False)
+    verify_launcher_hover(frame("launcher-hover-before"),False)
+    verify_launcher_hover(frame("launcher-hover-terminal"),True)
+    verify_launcher_hover(frame("launcher-hover-cleared"),False)
+    verify_text_pixels(frame("launcher-hover-keyboard-files"),"desktop-active-app","FILES ACTIVE")
+    verify_dock_hover(frame("dock-hover-terminal"),True)
+    verify_dock_tooltip(frame("dock-hover-terminal"),(252,150),"SWITCH TO TERMINAL")
+    for name,tile,label in (("dock-tooltip-active-files",(120,122),"FILES IS ACTIVE"),
+        ("dock-tooltip-restore",(252,150),"RESTORE TERMINAL"),("dock-tooltip-apps",(20,90),"OPEN APPS"),
+        ("dock-tooltip-settings",(412,110),"DESKTOP SETTINGS"),("dock-tooltip-more",(528,50),"MORE ACTIONS"),
+        ("dock-tooltip-windows",(582,50),"WINDOW ORGANIZER")):
+        verify_dock_tooltip(frame(name),tile,label)
+    verify_dock_tooltip(frame("dock-tooltip-large"),(252,150),"SWITCH TO TERMINAL",large=True)
+    verify_dock_hover(frame("dock-hover-cleared"),False)
+    if frame("dock-hover-cleared")!=frame("launcher-hover-keyboard-files"):
+        raise AssertionError("Dock hover left a persistent frame change")
+    verify_large_theme_compare(frame("theme-large-baseline"),False)
+    verify_large_theme_compare(frame("theme-large-preview"),True)
+    verify_large_theme_compare(frame("theme-large-stopped"),False)
+    verify_large_native_fields(frame("style-large-baseline"),((42,254,145,"FOCUS ACCENT"),
+        (205,254,145,"WALLPAPER"),(65,231,120,"AMBER"),(205,231,100,"GRADIENT"),(310,231,42,"1/5")))
+    for name in ("style-large-horizon","style-large-return"):
+        verify_large_native_fields(frame(name),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    verify_large_theme_gallery(frame("gallery-large-focus"),False)
+    verify_large_theme_gallery(frame("gallery-large-live"),True)
+    verify_large_native_fields(frame("gallery-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    verify_large_native_fields(frame("recipe-large-empty"),((42,254,145,"SLOT A"),(205,254,145,"SLOT B"),(42,231,100,"EMPTY"),(205,231,100,"EMPTY")))
+    for name in ("recipe-large-draft","recipe-large-preview","recipe-large-stop"):
+        # Slot A holds the actual light/amber state; Slot B holds the dark
+        # Focus candidate and the original private mint/Horizon draft.
+        f=frame(name)
+        ink=bytes((236,246,255)) if name=="recipe-large-preview" else bytes((38,53,80))
+        verify_large_native_fields(f,((42,231,100,"LIGHT"),(205,231,100,"DARK")),ink)
+        for x,rgb in ((152,(247,159,60)),(315,(105,215,193))):
+            if color_at(f,x,height-220)!=bytes(rgb):
+                raise AssertionError("Enlarged recipe slot changed its private accent token")
+    verify_large_native_fields(frame("recipe-large-recovery"),((42,249,145,"UNDO SLOTS"),(205,249,145,"REDO SLOTS"),
+        (66,226,121,"LIGHT"),(66,203,121,"EMPTY"),(205,226,145,"NONE")))
+    for name in ("recipe-large-compare","recipe-large-compare-return"):
+        verify_large_native_fields(frame(name),((42,249,145,"SLOT A"),(205,249,145,"SLOT B"),(42,226,145,"LIGHT"),(205,226,145,"DARK"),
+            (42,180,145,"WALL GRAD"),(205,180,145,"WALL HORIZON"),(42,111,145,"APPLIED"),(205,111,145,"DIFFERS")))
+    tokens=frame("recipe-large-tokens")
+    for i,(a,b) in enumerate((("DBE7FC","0D152A"),("F6E9F8","0D152A"),("F7F9FF","141E34"),
+                             ("ECF1FD","1C2742"),("534191","395099"),("F79F3C","69D7C1"))):
+        # Horizon keeps the original palette stops; no state is applied.
+        if i==1:b="1B2644"
+        verify_large_native_fields(tokens,((162,230-24*i,90,a),(264,230-24*i,90,b)))
+    verify_wallpaper_profile(frame("style-large-canceled"),"GRADIENT",style_ui=False)
+
     verify_text_pixels(frame("tour-start"),"help-tour-progress","1/13 0 READ")
     index=frame("tour-index-second")
     verify_text_pixels(index,"help-tour-index-lesson-4","DESKTOP TOOLS")
@@ -377,6 +447,24 @@ def verify(output: Path, width: int, height: int) -> None:
     for i,value in enumerate(("7","0","2","7","0","2")):
         verify_text_pixels(stats,f"calculator-stats-{i}",value)
     verify_text_pixels(frame("calculator-statistics-back"),"settings-title","CALC SUMMARY")
+    verify_text_pixels(frame("unit-conversions-search"),"search-files","UNIT CONVERSIONS",(0,-85))
+    verify_text_pixels(frame("unit-conversions-opened"),"settings-title","UNIT CONVERTER")
+    verify_text_pixels(frame("unit-conversions-edit"),"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(frame("unit-conversions-edit"),"decimal-calc-unit-entry","UNITS")
+    verify_text_pixels(frame("unit-conversions-direct"),"settings-title","UNIT CONVERTER")
+    verify_text_pixels(frame("unit-conversions-value"),"unit-review-result","212")
+    verify_text_pixels(frame("unit-conversions-return"),"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(frame("unit-conversions-return"),"decimal-calc-unit-entry","UNITS")
+    verify_text_pixels(frame("unit-conversions-return"),"decimal-calc-value","100")
+    verify_text_pixels(frame("unit-extra-menu"),"settings-title","ADDITIONAL UNITS")
+    for name,forward,reverse in (("grams","3.527","2834.952"),("millilitres","3.381","2957.352"),
+                                 ("pressure","1","10000"),("energy","360","27.777")):
+        verify_text_pixels(frame("unit-extra-"+name),"unit-review-result",forward)
+        verify_text_pixels(frame("unit-extra-"+name+"-reverse"),"unit-review-result",reverse)
+    formula=frame("unit-extra-energy-formula")
+    verify_text_pixels(formula,"unit-formula-numerator","18")
+    verify_text_pixels(formula,"unit-formula-denominator","5")
+    verify_text_pixels(frame("unit-extra-input-kept"),"decimal-calc-value","100")
     for name in ("converter-word-halves","converter-word-inert"):
         f=frame(name)
         for offset,label in ((254,"16 BIT WORD HALVES"),(230,"HIGH WORD"),(158,"LOW WORD")):
@@ -457,6 +545,13 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(capacity,f"capacity-all-rem-{index}","123")
     verify_text_pixels(capacity,"capacity-transfer","DECIMAL KB TO TB")
     verify_capacity_decimal(frame("capacity-si"),1099511627899)
+    verify_switcher_hover(frame("switcher-hover-files"),"files")
+    verify_switcher_hover(frame("switcher-hover-cancel"),"cancel")
+    if frame("switcher-hover-cleared")!=frame("switcher-hover-before"):
+        raise AssertionError("Cleared ordinary hover changed the chooser baseline")
+    verify_switcher_hover(frame("switcher-hover-large-files"),"files",large=True)
+    if frame("switcher-hover-large-cleared")!=frame("window-switcher-large-labels"):
+        raise AssertionError("Cleared enlarged hover changed the chooser baseline")
     verify_large_window_switcher(frame("window-switcher-large-labels"),exact_geometry=True)
     verify_switcher_cancel_button(frame("window-switcher-large-labels"),large=True)
     verify_text_pixels(frame("window-switcher-large-pointer-activated"),"desktop-active-app","TERMINAL ACTIVE")

@@ -547,7 +547,7 @@ impl Converter{
   show(42,bottom,status_width,if self.invalid{b"OUT OF RANGE DEL OR CLR"}else if history_copy{b"HISTORY COPY"}else if self.entered{b"LIVE U32 CONVERSION"}else{b"ENTER U32 VALUE"});
  }
 }
-const fn key(x:i32,bottom:i32,rows:i32,action:Key,label:&'static [u8])->LauncherChoice{
+const fn key(x:i16,bottom:i16,rows:i16,action:Key,label:&'static [u8])->LauncherChoice{
  ((x,bottom,76,rows),LauncherAction::Converter(action),label,label)
 }
 pub(super) const CHOICES:[LauncherChoice;23]=[

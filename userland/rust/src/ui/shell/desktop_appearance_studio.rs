@@ -68,8 +68,30 @@ pub(super) struct StyleSpec { accent:u8, wallpaper:u8, crisp:bool, quiet_dock:bo
 impl StyleSpec {
  #[cfg(not(feature="slint-about"))]
  pub(super) fn status_tokens(self)->[&'static [u8];4]{
-  [accent_name(self.accent),match self.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},
+  [accent_name(self.accent),self.wallpaper_token(),
    if self.crisp{b"CHROME CRISP"}else{b"CHROME STD"},if self.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"}]
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn wallpaper_token(self)->&'static [u8]{
+  match self.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",3=>b"WALL HORIZON",4=>b"WALL GLOW",_=>b"WALL GRAD"}
+ }
+ fn wallpaper_name(self)->&'static [u8]{
+  match self.wallpaper{1=>b"REVERSE",2=>b"FLAT",#[cfg(not(feature="slint-about"))] 3=>b"HORIZON",
+   #[cfg(not(feature="slint-about"))] 4=>b"GLOW",_=>b"GRADIENT"}
+ }
+ fn cycle_wallpaper(&mut self){
+  self.wallpaper=(self.wallpaper+1)%if cfg!(feature="slint-about"){3}else{5};
+ }
+ /// A symmetric native gradient uses the same two palette stops.
+ /// The two central scanlines of an even-height display reach the
+ /// exact middle color, and opposite rows always agree.
+ pub(super) fn wallpaper_position(self,y:u32,span:u32)->u32{
+  #[cfg(not(feature="slint-about"))]
+  if matches!(self.wallpaper,3|4){
+   let weight=y.min(span-y)*span/(span/2).max(1);
+   return if self.wallpaper==4{span-weight}else{weight};
+  }
+  y
  }
  pub(super) fn palette(self,palette:&mut ShellPalette){
   match self.wallpaper{
@@ -318,7 +340,7 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] StyleCompareBack=>self.page=Page::StyleHistory,
    #[cfg(not(feature="slint-about"))] StyleUndo=>if let Some(previous)=self.style_undo.take(){self.style_redo=Some(self.draft);self.draft=previous;},
    #[cfg(not(feature="slint-about"))] StyleRedo=>if let Some(next)=self.style_redo.take(){self.style_undo=Some(self.draft);self.draft=next;},
-   Wallpaper=>self.draft.wallpaper=(self.draft.wallpaper+1)%3,
+   Wallpaper=>self.draft.cycle_wallpaper(),
    Chrome=>self.draft.crisp=!self.draft.crisp,
    Dock=>self.draft.quiet_dock=!self.draft.quiet_dock,
    ResetStyle=>self.draft=StyleSpec::default(),
@@ -347,29 +369,56 @@ impl Studio{
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
   if large{match self.page{
-   Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
+   Page::Compare=>&COMPARE_LARGE,Page::RecipeCompare=>&RECIPE_COMPARE_LARGE,Page::RecipeTokens=>&RECIPE_TOKENS_LARGE,Page::Style=>&STYLE_LARGE,Page::Recipes=>&RECIPES_LARGE,Page::Gallery=>if self.dark{&GALLERY_DARK_LARGE}else{&GALLERY_LIGHT_LARGE},Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
    Page::AppliedHistory=>&APPLIED_HISTORY_LARGE,Page::Contrast=>&CONTRAST_LARGE,
    Page::StyleCompare=>&STYLE_COMPARE_LARGE,_=>self.choices(),
   }}else{self.choices()}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_applied_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,theme:ShellTheme,style:StyleSpec,focus:Option<Action>,large:bool){
-  use super::dock_quick::fitted_label;
   let (title,target)=if focus==Some(AppliedRedo){(b"REDO TO".as_slice(),self.applied_history.redo)}
    else if focus==Some(AppliedUndo)||self.applied_history.undo.is_some(){(b"UNDO TO".as_slice(),self.applied_history.undo)}
    else{(b"REDO TO".as_slice(),self.applied_history.redo)};
-  for (x,heading,value) in [(42,b"APPLIED".as_slice(),Some(Recipe{theme,style})),(205,title,target)]{
+  Self::render_recipe_columns(row,h,ink,rgb,[(b"APPLIED",Some(Recipe{theme,style})),(title,target)],large);
+  if !large{row.text(42,h-57,if self.applied_preview.is_some(){b"PREVIEW ONLY NO APPLY"}else{b"ENTER APPLIES UNDO/REDO"},ink);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn render_recipe_columns(row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,columns:[(&[u8],Option<Recipe>);2],large:bool){
+  use super::dock_quick::fitted_label;
+  for (x,(heading,value)) in [42,205].into_iter().zip(columns){
    let (title_y,theme_y,accent_y,wall_y,chrome_y,dock_y)=if large{(249,226,203,180,157,134)}else{(249,231,211,190,170,150)};
    fitted_label(row,x,h-title_y,145,heading,large,ink);
    let Some(r)=value else{fitted_label(row,x,h-theme_y,145,b"NONE",large,ink);continue;};
    fitted_label(row,x,h-theme_y,145,theme_name(r.theme),large,ink);
    row.fill(x,h-accent_y,16,if large{21}else{14},rgb(r.style.accent()));
    fitted_label(row,x+23,h-accent_y,120,accent_name(r.style.accent),large,ink);
-   fitted_label(row,x,h-wall_y,145,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},large,ink);
+   fitted_label(row,x,h-wall_y,145,r.style.wallpaper_token(),large,ink);
    fitted_label(row,x,h-chrome_y,145,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},large,ink);
    fitted_label(row,x,h-dock_y,145,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},large,ink);
   }
-  if !large{row.text(42,h-57,if self.applied_preview.is_some(){b"PREVIEW ONLY NO APPLY"}else{b"ENTER APPLIES UNDO/REDO"},ink);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_recipe_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,theme:ShellTheme,style:StyleSpec,rgb:impl Fn(Rgb)->u32){
+  Self::render_recipe_columns(row,h,ink,rgb,[(b"SLOT A",self.recipes[0]),(b"SLOT B",self.recipes[1])],true);
+  let applied=Recipe{theme,style};
+  for (x,recipe) in [42,205].into_iter().zip(self.recipes){
+   if let Some(recipe)=recipe{
+    super::dock_quick::fitted_label(row,x,h-111,145,if recipe==applied{b"APPLIED"}else{b"DIFFERS"},true,ink);
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_recipe_recovery(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  use super::dock_quick::fitted_label;
+  for (x,label,slots) in [(42,b"UNDO SLOTS".as_slice(),self.shelf.undo),(205,b"REDO SLOTS".as_slice(),self.shelf.redo)]{
+   fitted_label(row,x,h-249,145,label,true,ink);
+   if let Some(slots)=slots{
+    for (slot,off) in [(0,226),(1,203)]{
+     fitted_label(row,x,h-off,18,if slot==0{b"A"}else{b"B"},true,ink);
+     fitted_label(row,x+24,h-off,121,slots[slot].map_or(b"EMPTY".as_slice(),|r|theme_name(r.theme)),true,ink);
+    }
+   }else{fitted_label(row,x,h-226,145,b"NONE",true,ink);}
+  }
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_accent_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,large:bool){
@@ -533,7 +582,7 @@ impl Studio{
    let accent=accent_name(r.style.accent);
    row.text(x,h-209,b"ACC",ink);row.text(x+48,h-209,accent,ink);
    row.fill(x+116,h-209,20,14,ink);row.fill(x+117,h-208,18,12,rgb(r.style.accent()));
-   row.text(x,h-189,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},ink);
+   row.text(x,h-189,r.style.wallpaper_token(),ink);
    row.text(x,h-169,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
    row.text(x,h-149,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
    for (i,color) in r.colors().into_iter().take(5).enumerate(){
@@ -556,6 +605,67 @@ impl Studio{
    }
   }
   row.text(42,h-57,b"READ ONLY",ink);
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_recipe_tokens(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  use super::dock_quick::fitted_label;
+  for (x,span,label) in [(42,112,b"RGB HEX".as_slice()),(162,90,b"SLOT A"),(264,90,b"SLOT B")]{
+   fitted_label(row,x,h-254,span,label,true,ink);
+  }
+  let slots=self.recipes.map(|recipe|recipe.map(Recipe::colors));
+  for (i,label) in [b"TOP".as_slice(),b"BOTTOM",b"SHELL",b"DOCK",b"BUTTON",b"ACCENT"].into_iter().enumerate(){
+   let y=h-230+24*i as i32;
+   fitted_label(row,42,y,112,label,true,ink);
+   for (slot,x) in [(0,162),(1,264)]{
+    if let Some(colors)=slots[slot]{fitted_label(row,x,y,90,&color_hex(colors[i]),true,ink);}
+    else{fitted_label(row,x,y,90,b"NONE",true,ink);}
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  use super::dock_quick::fitted_label;
+  for (x,theme,heading) in [(42,self.baseline,b"BASELINE".as_slice()),(205,self.candidate,b"CANDIDATE".as_slice())]{
+   fitted_label(row,x,h-254,145,heading,true,ink);
+   fitted_label(row,x,h-231,100,theme_name(theme),true,ink);
+   let p=theme.palette();
+   for (i,c) in [p.top,p.shell,p.button].into_iter().enumerate(){
+    let sx=x+100+i as i32*15;
+    row.fill(sx,h-229,13,18,ink);row.fill(sx+1,h-228,11,16,rgb(c));
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_recipes(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  use super::dock_quick::fitted_label;
+  for (x,slot,title) in [(42,0,b"SLOT A".as_slice()),(205,1,b"SLOT B".as_slice())]{
+   fitted_label(row,x,h-254,145,title,true,ink);
+   let recipe=self.recipes[slot];
+   fitted_label(row,x,h-231,100,recipe.map_or(b"EMPTY".as_slice(),|r|theme_name(r.theme)),true,ink);
+   if let Some(r)=recipe{row.fill(x+109,h-229,18,18,rgb(r.style.accent()));}
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  use super::dock_quick::fitted_label;
+  let theme=self.gallery_theme();let p=theme.palette();
+  fitted_label(row,42,h-254,306,if self.dark{b"DARK FAMILY"}else{b"LIGHT FAMILY"},true,ink);
+  fitted_label(row,42,h-231,105,theme_name(theme),true,ink);
+  for (i,color) in [p.top,p.bottom,p.shell,p.button,p.ink].into_iter().enumerate(){
+   let x=153+i as i32*39;
+   row.fill(x,h-229,31,18,ink);row.fill(x+1,h-228,29,16,rgb(color));
+  }
+  fitted_label(row,42,h-82,306,if self.gallery_preview{b"GALLERY PREVIEW"}else{b"APPLIED THEME SHOWN"},true,ink);
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_style(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  use super::dock_quick::fitted_label;
+  fitted_label(row,42,h-254,145,b"FOCUS ACCENT",true,ink);
+  fitted_label(row,205,h-254,145,b"WALLPAPER",true,ink);
+  row.fill(42,h-229,16,18,rgb(self.draft.accent()));
+  fitted_label(row,65,h-231,120,accent_name(self.draft.accent),true,ink);
+  fitted_label(row,205,h-231,100,self.draft.wallpaper_name(),true,ink);
+  fitted_label(row,310,h-231,42,&[b'1'+self.draft.wallpaper,b'/',b'5'],true,ink);
  }
  pub(super) fn render(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
   #[cfg(not(feature="slint-about"))]
@@ -610,8 +720,10 @@ impl Studio{
    row.fill(42,h-231,16,14,rgb(self.draft.accent()));
    row.text(65,h-231,name,ink);
    row.text(205,h-249,b"WALLPAPER",ink);
-   let wall:&[u8]=match self.draft.wallpaper{1=>b"REVERSE",2=>b"FLAT",_=>b"GRADIENT"};
+   let wall:&[u8]=self.draft.wallpaper_name();
    row.text(205,h-231,wall,ink);
+   #[cfg(not(feature="slint-about"))]
+   row.text(310,h-231,&[b'1'+self.draft.wallpaper,b'/',b'5'],ink);
    row.text(42,h-57,b"LIVE PREVIEW ONLY",ink);
   }
  }
@@ -620,7 +732,7 @@ impl Studio{
  }
 }
 
-const fn c(x:i32,y:i32,a:Action,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
+const fn c(x:i16,y:i16,a:Action,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,153,24),LauncherAction::Studio(a),label,selected)
 }
 const COMPARE:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
@@ -634,6 +746,17 @@ const COMPARE:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
  #[cfg(not(feature="slint-about"))]
  ((118,220,82,22),LauncherAction::Studio(Contrast),b"RATIO",b""),
 ];
+#[cfg(not(feature="slint-about"))]
+const COMPARE_LARGE:[LauncherChoice;12]={
+ let mut result=COMPARE;
+ let geometry=[(32,181),(195,181),(32,155),(195,155),(32,129),(195,129),
+  (195,207),(32,103),(195,103),(32,77),(195,77),(32,207)];
+ let mut i=0;
+ while i<result.len(){
+  result[i].0=(geometry[i].0,geometry[i].1,153,24);i+=1;
+ }
+ result
+};
 #[cfg(not(feature="slint-about"))]
 pub(super) const CONTRAST_INDEX:usize=11;
 #[cfg(not(feature="slint-about"))]
@@ -652,7 +775,7 @@ const APPLIED_HISTORY_LARGE:[LauncherChoice;4]=[
 const CONTRAST_ROLES:[&[u8];5]=[b"SHELL",b"DOCK",b"ACTIVE",b"INACTIVE",b"ACTION"];
 #[cfg(not(feature="slint-about"))]
 const fn contrast_cell(role:u8)->LauncherChoice{
- ((32,195-18*role as i32,126,18),LauncherAction::Studio(ContrastRole(role)),CONTRAST_ROLES[role as usize],b"")
+ ((32,195-18*role as i16,126,18),LauncherAction::Studio(ContrastRole(role)),CONTRAST_ROLES[role as usize],b"")
 }
 #[cfg(not(feature="slint-about"))]
 const CONTRAST:[LauncherChoice;8]=[
@@ -679,7 +802,7 @@ const CONTRAST_SUMMARY:[LauncherChoice;3]=[
 const CONTRAST_LARGE:[LauncherChoice;8]={
  let mut choices=CONTRAST;let mut role=0;
  while role<5{
-  choices[role].0=(32,204-24*role as i32,126,24);
+  choices[role].0=(32,204-24*role as i16,126,24);
   role+=1;
  }
  choices
@@ -750,6 +873,22 @@ const STYLE_NATIVE:[LauncherChoice;12]=[
  ((195,215,153,18),LauncherAction::Studio(StyleHistory),b"STYLE EDITS",b""),
  STYLE[2],STYLE[3],STYLE[4],STYLE[5],STYLE[6],STYLE[7],STYLE[8],STYLE[9],
 ];
+// Six non-overlapping full-height rows retain the native action order,
+// and leave the live draft tokens above the first hit target.
+#[cfg(not(feature="slint-about"))]
+const fn large_style_choice(slot:usize,bottom:i16)->LauncherChoice{
+ let ((x,_,w,_),action,label,on)=STYLE_NATIVE[slot];
+ ((x,bottom,w,24),action,label,on)
+}
+#[cfg(not(feature="slint-about"))]
+const STYLE_LARGE:[LauncherChoice;12]=[
+ large_style_choice(0,179),large_style_choice(1,179),
+ large_style_choice(2,205),large_style_choice(3,205),
+ large_style_choice(4,153),large_style_choice(5,153),
+ large_style_choice(6,75),large_style_choice(7,75),
+ large_style_choice(8,127),large_style_choice(9,127),
+ large_style_choice(10,101),large_style_choice(11,101),
+];
 #[cfg(not(feature="slint-about"))]
 pub(super) const STYLE_HISTORY_INDEX:usize=3;
 #[cfg(not(feature="slint-about"))]
@@ -775,7 +914,7 @@ const STYLE_COMPARE_LARGE:[LauncherChoice;1]=[
  ((32,91,153,24),LauncherAction::Studio(StyleCompareBack),b"BACK EDITS",b""),
 ];
 #[cfg(not(feature="slint-about"))]
-const fn accent_pick(x:i32,y:i32,index:u8)->LauncherChoice{
+const fn accent_pick(x:i16,y:i16,index:u8)->LauncherChoice{
  ((x,y,100,24),LauncherAction::Studio(AccentPick(index)),ACCENTS[index as usize].0,ACCENTS[index as usize].0)
 }
 #[cfg(not(feature="slint-about"))]
@@ -816,6 +955,16 @@ const RECIPES:&[LauncherChoice]=&[
  #[cfg(not(feature="slint-about"))] ((195,217,153,20),LauncherAction::Studio(RecipeRecovery),b"RECOVERY",b""),
 ];
 #[cfg(not(feature="slint-about"))]
+const RECIPES_LARGE:[LauncherChoice;12]={
+ let mut result=[RECIPES[0];12];let mut i=0;
+ let offsets=[179,179,153,153,127,127,101,101,75,75,205,205];
+ while i<12{
+  let (_,action,label,on)=RECIPES[i];let x=32+163*(i%2) as i16;
+  result[i]=((x,offsets[i],153,24),action,label,on);i+=1;
+ }
+ result
+};
+#[cfg(not(feature="slint-about"))]
 const RECOVERY:[LauncherChoice;5]=[
  c(32,168,UndoRecipes,b"UNDO SLOTS",b""),c(195,168,RedoRecipes,b"REDO SLOTS",b""),
  c(32,141,RecoveryBack,b"BACK",b""),c(195,141,ForgetRecovery,b"FORGET",b""),
@@ -829,6 +978,10 @@ const RECIPE_COMPARE:[LauncherChoice;2]=[c(32,87,CompareRecipesBack,b"BACK",b"")
 pub(super) const RECIPE_TOKENS_INDEX:usize=1;
 #[cfg(not(feature="slint-about"))]
 const RECIPE_TOKENS:[LauncherChoice;1]=[c(32,87,RecipeTokensBack,b"BACK",b"")];
+#[cfg(not(feature="slint-about"))]
+const RECIPE_COMPARE_LARGE:[LauncherChoice;2]=[c(32,82,CompareRecipesBack,b"BACK",b""),c(195,82,RecipeTokens,b"RGB TOKENS",b"")];
+#[cfg(not(feature="slint-about"))]
+const RECIPE_TOKENS_LARGE:[LauncherChoice;1]=[c(32,82,RecipeTokensBack,b"BACK",b"")];
 const GALLERY_LIGHT:[LauncherChoice;7]=[
  c(32,195,GalleryTheme(0),b"LIGHT",b"LIGHT ON"),c(195,195,GalleryTheme(1),b"PEARL",b"PEARL ON"),
  c(32,168,GalleryTheme(2),b"AURORA",b"AURORA ON"),c(195,168,Group,b"DARK THEMES",b""),
@@ -842,9 +995,51 @@ const GALLERY_DARK:[LauncherChoice;7]=[
  c(32,114,WorkshopBack,b"BACK",b""),
 ];
 
+#[cfg(not(feature="slint-about"))]
+const fn large_gallery(mut choices:[LauncherChoice;7])->[LauncherChoice;7]{
+ // The original hitboxes already have full-height, nonoverlapping rows.
+ // Shorten the candidate transfer label rather than crop its meaning.
+ choices[5].2=b"TO STUDIO";choices
+}
+#[cfg(not(feature="slint-about"))]
+const GALLERY_LIGHT_LARGE:[LauncherChoice;7]=large_gallery(GALLERY_LIGHT);
+#[cfg(not(feature="slint-about"))]
+const GALLERY_DARK_LARGE:[LauncherChoice;7]=large_gallery(GALLERY_DARK);
+
 #[cfg(test)]
 mod tests{
  use super::*;
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn five_wallpaper_modes_cycle_with_exact_symmetric_endpoints(){
+  let mut draft=StyleSpec::default();
+  for mode in 0..5{
+   assert_eq!(draft.wallpaper,mode);
+   for height in [480u32,800,1080,1600,801]{
+    let span=height-1;
+    for y in 0..height{
+     let actual=draft.wallpaper_position(y,span);
+     let expected=match mode{
+      3|4=>{
+       let distance=u64::from(if y<=span/2{y}else{span-y});
+       let weighted=(distance*u64::from(span)/u64::from(span/2)) as u32;
+       if mode==4{span-weighted}else{weighted}
+      },
+      _=>y,
+     };
+     assert_eq!(actual,expected);assert!(actual<=span);
+     if mode>=3{assert_eq!(actual,draft.wallpaper_position(span-y,span));}
+    }
+    if mode>=3{
+     assert_eq!(draft.wallpaper_position(0,span),if mode==3{0}else{span});
+     assert_eq!(draft.wallpaper_position(span/2,span),if mode==3{span}else{0});
+    }
+   }
+   draft.cycle_wallpaper();
+  }
+  assert_eq!(draft.wallpaper,0);
+ }
+
  #[test]
  fn preview_pin_swap_and_apply_are_independent(){
   let mut theme=CrystalLight;
@@ -879,6 +1074,33 @@ mod tests{
   for a in [WorkshopBack,Gallery,Group,GalleryTheme(1),PreviewGallery]{s.action(a,&mut theme,&mut style);}
   assert!(s.shown_theme(theme)==PrismNight&&theme==CrystalDark);
   s.action(UseCandidate,&mut theme,&mut style);assert!(s.candidate==PrismNight&&theme==CrystalDark);
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn symmetric_wallpaper_preview_recovery_and_recipe_do_not_change_other_style_tokens(){
+  let mut theme=CrystalLight;let mut applied=StyleSpec::default();
+  let mut s=Studio::new(theme,applied);s.action(Style,&mut theme,&mut applied);
+  for _ in 0..3{s.action(Wallpaper,&mut theme,&mut applied);}
+  assert_eq!(s.shown_style(applied).wallpaper,3);assert_eq!(applied.wallpaper,0);
+  s.action(StyleHistory,&mut theme,&mut applied);s.action(StyleUndo,&mut theme,&mut applied);
+  assert_eq!(s.draft.wallpaper,2);s.action(StyleRedo,&mut theme,&mut applied);assert_eq!(s.draft.wallpaper,3);
+  s.action(StyleHistoryBack,&mut theme,&mut applied);s.action(ApplyStyle,&mut theme,&mut applied);
+  assert_eq!(applied.wallpaper,3);assert_eq!(applied.status_tokens(),[b"AMBER".as_slice(),b"WALL HORIZON",b"CHROME STD",b"DOCK STD"]);
+  s.action(Style,&mut theme,&mut applied);s.action(Wallpaper,&mut theme,&mut applied);
+  assert_eq!(s.shown_style(applied).wallpaper,4);s.action(CancelStyle,&mut theme,&mut applied);
+  assert_eq!(s.shown_style(applied).wallpaper,3);
+  s.action(Style,&mut theme,&mut applied);s.action(Wallpaper,&mut theme,&mut applied);
+  s.action(ApplyStyle,&mut theme,&mut applied);assert_eq!(applied.wallpaper,4);
+  s.action(AppliedHistory,&mut theme,&mut applied);s.action(AppliedUndo,&mut theme,&mut applied);assert_eq!(applied.wallpaper,3);
+  s.action(AppliedRedo,&mut theme,&mut applied);assert_eq!(applied.wallpaper,4);
+  assert_eq!(applied.status_tokens(),[b"AMBER".as_slice(),b"WALL GLOW",b"CHROME STD",b"DOCK STD"]);
+  s.action(AppliedHistoryBack,&mut theme,&mut applied);
+  s.action(Style,&mut theme,&mut applied);s.action(Recipes,&mut theme,&mut applied);s.action(CaptureApplied,&mut theme,&mut applied);
+  assert_eq!(s.recipes[0].unwrap().style.wallpaper,4);
+  s.action(WorkshopBack,&mut theme,&mut applied);s.action(ResetStyle,&mut theme,&mut applied);s.action(ApplyStyle,&mut theme,&mut applied);
+  assert_eq!(applied.wallpaper,0);
+  s.action(Style,&mut theme,&mut applied);s.action(Recipes,&mut theme,&mut applied);s.action(ApplyRecipe,&mut theme,&mut applied);
+  assert_eq!(applied.wallpaper,4);
  }
  #[cfg(not(feature="slint-about"))]
  #[test]
@@ -1074,6 +1296,36 @@ mod contrast_tests{
   for down in [1,0]{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,down]).unwrap();}
  }
  #[test]
+ fn symmetric_wallpaper_actual_frame_preserves_window_geometry_and_flat_accessibility(){
+  use super::super::FLAT_WALLPAPER;
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let geometry=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   click(&mut m,245,h-102);assert_eq!(m.studio.unwrap().page,Page::Style);
+   for _ in 0..3{click(&mut m,100,h-157);}
+   assert_eq!(m.studio.unwrap().draft.wallpaper,3);
+   let color=|m:&Manager,y:u16|{let mut line=vec![0;usize::from(w)];
+    m.render_row(y,&mut line,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();line[usize::from(w-2)]};
+   let top=m.theme.palette().top;let bottom=m.theme.palette().bottom;
+   let rgb=|(r,g,b):Rgb|(r<<16)|(g<<8)|b;
+   assert_eq!(color(&m,h/2),rgb(bottom));
+   assert_eq!(color(&m,65),color(&m,h-66));
+   let old=color(&m,h/2);
+   click(&mut m,100,h-157);assert_eq!(m.studio.unwrap().draft.wallpaper,4);
+   assert_eq!(color(&m,h/2),rgb(top));assert_ne!(color(&m,h/2),old);
+   assert_eq!(color(&m,65),color(&m,h-66));
+   m.access|=FLAT_WALLPAPER;
+   for row in [65,h/2,h-66]{assert_eq!(color(&m,row),rgb(top));}
+   m.access&=!FLAT_WALLPAPER;assert_eq!(color(&m,h/2),rgb(top));
+   assert_eq!(m.frame.windows,geometry);assert_eq!(m.style.wallpaper,0);
+   click(&mut m,100,h-102);assert_eq!(m.style.wallpaper,0);
+   click(&mut m,245,h-102);
+   for _ in 0..3{click(&mut m,100,h-157);}
+   click(&mut m,245,h-102);assert_eq!(m.style.wallpaper,3);
+   assert_eq!(color(&m,h/2),rgb(bottom));assert_eq!(m.frame.windows,geometry);
+  }
+ }
+ #[test]
  fn accent_gallery_native_swatches_preview_and_cancel_fit_both_viewports(){
   for (w,h) in [(640u16,480u16),(1280,800)]{
    let mut m=fixture(w,h);let windows=m.frame.windows;
@@ -1218,6 +1470,172 @@ mod contrast_tests{
    click(&mut m,100,h-76);assert_eq!(m.launcher_focus,Some(STYLE_COMPARE_INDEX));
    assert!(m.studio.unwrap().style_undo==before.style_undo);assert!(m.studio.unwrap().style_redo==before.style_redo);
    assert!(m.style==applied);assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn enlarged_theme_compare_preview_base_apply_and_recovery_keep_exact_identity(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let original=m.theme;let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   assert_eq!(m.studio.unwrap().page,Page::Compare);
+   for (i,&(rect,action,label,on)) in COMPARE_LARGE.iter().enumerate(){
+    let (_,old,old_label,old_on)=COMPARE[i];
+    assert!(matches!((action,old),(LauncherAction::Studio(a),LauncherAction::Studio(b)) if a==b));
+    assert_eq!((label,on),(old_label,old_on));
+    let (x,top,width,height)=rect;
+    assert_eq!(height,24);
+    for &((cx,cy,cw,ch),_,_,_) in &COMPARE_LARGE[i+1..]{
+     assert!(x+width<=cx||cx+cw<=x||top-height>=cy||cy-ch>=top);
+    }
+   }
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   let mut colors=vec![0;usize::from(w)];m.render_row(h-220,&mut colors,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!([colors[143],colors[158],colors[173]],[0xdbe7fc,0xf7f9ff,0x534191]);
+   assert_eq!(colors[321],0x141e34);
+   click(&mut m,245,h-169);assert!(m.studio.unwrap().candidate==MinimalPearl);
+   click(&mut m,100,h-143);assert!(m.studio.unwrap().inspect&&m.studio.unwrap().shown_theme(m.theme)==MinimalPearl);
+   assert!(m.theme==original);
+   click(&mut m,245,h-65);assert!(m.studio.unwrap().baseline_on&&!m.studio.unwrap().inspect);
+   click(&mut m,100,h-143);assert!(m.studio.unwrap().inspect&&!m.studio.unwrap().baseline_on);
+   click(&mut m,245,h-117);assert!(m.theme==MinimalPearl);
+   click(&mut m,245,h-195);assert_eq!(m.studio.unwrap().page,Page::AppliedHistory);
+   click(&mut m,100,h-98);assert!(m.theme==original);
+   click(&mut m,100,h-70);assert_eq!(m.studio.unwrap().page,Page::Compare);
+   assert_eq!(m.launcher_focus,Some(APPLIED_HISTORY_INDEX));assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
+ fn enlarged_recipe_slots_keep_explicit_preview_apply_and_separate_recovery(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let applied=m.style;let theme=m.theme;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,245,h-102);click(&mut m,245,h-168);click(&mut m,100,h-142);
+   click(&mut m,100,h-64);assert_eq!(m.studio.unwrap().page,Page::Recipes);
+   assert!(m.studio.unwrap().recipes[0].is_none());
+   click(&mut m,100,h-142);
+   assert!(m.studio.unwrap().recipes[0]==Some(Recipe{theme,style:applied}));
+   click(&mut m,245,h-168);click(&mut m,245,h-142);
+   let saved=m.studio.unwrap().recipes[1].unwrap();
+   assert_eq!(saved.style.accent,1);assert_eq!(saved.style.wallpaper,1);
+   assert!(m.theme==theme&&m.style==applied);
+   click(&mut m,100,h-116);assert!(m.studio.unwrap().preview==Some(saved));
+   assert!(m.studio.unwrap().shown_style(applied)==saved.style);
+   click(&mut m,245,h-116);assert!(m.studio.unwrap().preview.is_none());
+   assert!(m.style==applied&&m.theme==theme);
+   click(&mut m,245,h-90);assert!(m.style==saved.style&&m.theme==saved.theme);
+   click(&mut m,245,h-194);assert_eq!(m.studio.unwrap().page,Page::RecipeRecovery);
+   let shelf=m.studio.unwrap().shelf;
+   click(&mut m,100,h-103);assert_eq!(m.studio.unwrap().page,Page::RecipeCompare);
+   click(&mut m,245,h-70);assert_eq!(m.studio.unwrap().page,Page::RecipeTokens);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0xecf6ff),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (idx,(left,right)) in [(b"DBE7FC",b"1B2644"),(b"F6E9F8",b"0D152A"),(b"F7F9FF",b"141E34"),(b"ECF1FD",b"1C2742"),(b"534191",b"395099"),(b"F79F3C",b"69D7C1")].into_iter().enumerate(){
+     let off=230-24*idx as u16;
+     for (x,text) in [(162,left),(264,right)]{
+      for y in h-off..h-off+21{
+       let mut actual=vec![0;usize::from(w)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       let mut expected=vec![0;usize::from(w)];
+       super::super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(h-off)as i32,90,text,true,ink);
+       assert!(actual[x..x+90].iter().zip(&expected[x..x+90]).all(|(&a,&b)|(a==ink)==(b==ink)),"{w} {text:?} {y}");
+      }
+     }
+    }
+   }
+   m.access=0;
+   click(&mut m,100,h-70);assert_eq!(m.studio.unwrap().page,Page::RecipeCompare);assert_eq!(m.launcher_focus,Some(RECIPE_TOKENS_INDEX));
+   click(&mut m,100,h-70);assert_eq!(m.studio.unwrap().page,Page::RecipeRecovery);assert_eq!(m.launcher_focus,Some(RECIPE_COMPARE_INDEX));
+   let now=m.studio.unwrap();assert!(now.shelf.undo==shelf.undo&&now.shelf.redo==shelf.redo);
+   assert!(m.style==saved.style&&m.theme==saved.theme);
+   click(&mut m,100,h-157); // Undo last slot capture, not applied style.
+   assert!(m.studio.unwrap().recipes[1].is_none());
+   assert!(m.style==saved.style&&m.theme==saved.theme);
+  }
+ }
+ #[test]
+ fn enlarged_theme_gallery_keeps_full_labels_six_real_theme_samples_and_private_preview(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let applied=m.theme;let base_style=m.style;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,245,h-102);click(&mut m,245,h-64);
+   assert_eq!(m.studio.unwrap().page,Page::Gallery);
+   for (dark,themes) in [(false,LIGHT),(true,DARK)]{
+    assert_eq!(m.studio.unwrap().dark,dark);
+    for (i,theme) in themes.into_iter().enumerate(){
+     let (x,y)=if i==0{(100,h-184)}else if i==1{(245,h-184)}else{(100,h-157)};
+     click(&mut m,x,y);
+     assert!(m.studio.unwrap().gallery_theme()==theme);
+     let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+     let p=theme.palette();
+     let mut line=vec![0;usize::from(w)];m.render_row(h-220,&mut line,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     for (idx,(r,g,b)) in [p.top,p.bottom,p.shell,p.button,p.ink].into_iter().enumerate(){
+      assert_eq!(line[154+39*idx],r<<16|g<<8|b);
+     }
+     click(&mut m,100,h-130);
+     assert!(m.studio.unwrap().shown_theme(m.theme)==theme);assert!(m.theme==applied);
+     click(&mut m,100,h-130);
+     assert!(m.studio.unwrap().shown_theme(m.theme)==applied);
+    }
+    if !dark{click(&mut m,245,h-157);}
+   }
+   click(&mut m,245,h-130);assert_eq!(m.studio.unwrap().page,Page::Compare);
+   assert!(m.studio.unwrap().candidate==WorkgridFocus);
+   assert!(m.theme==applied);assert!(m.style==base_style);
+  }
+ }
+ #[test]
+ fn enlarged_style_controls_fit_disjoint_hitboxes_and_preserve_every_action(){
+  for (i,&((left,bottom,width,height),action,label,on)) in STYLE_LARGE.iter().enumerate(){
+   let (_,old,old_label,old_on)=STYLE_NATIVE[i];
+   match (action,old){
+    (LauncherAction::Studio(a),LauncherAction::Studio(b))=>assert!(a==b),
+    _=>panic!("style action identity"),
+   }
+   assert_eq!((label,on),(old_label,old_on));
+   assert_eq!(height,24);assert!(bottom<=205&&bottom-height>=51);
+   for shown in [label,on]{
+    let usable=i32::from(width)-20;
+    let len=shown.len() as i32;let scale=if len*18<=usable{3}else{2};
+    let pitch=if len*scale*6<=usable{scale*6}else{scale*5+1};
+    assert!(len==0||(len-1)*pitch+5*scale<=usable);
+   }
+   for &((x,y,w,h),_,_,_) in &STYLE_LARGE[i+1..]{
+    assert!(left+width<=x||x+w<=left||bottom-height>=y||y-h>=bottom);
+   }
+  }
+ }
+ #[test]
+ fn enlarged_style_keyboard_mouse_draft_and_accessible_color_tokens_are_exact(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let applied=m.style;let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   click(&mut m,245,h-102);
+   assert_eq!(m.studio.unwrap().page,Page::Style);
+   click(&mut m,245,h-168);assert_eq!(m.studio.unwrap().draft.accent,1);
+   for _ in 0..3{click(&mut m,100,h-142);}
+   assert_eq!(m.studio.unwrap().draft.wallpaper,3);
+   assert!(m.style==applied);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (x,off,text,span) in [(42,254,b"FOCUS ACCENT".as_slice(),145),(205,254,b"WALLPAPER",145),(65,231,b"MINT",120),(205,231,b"HORIZON",100),(310,231,b"4/5",42)]{
+     for y in h-off..h-off+21{
+      let mut pixels=vec![0;usize::from(w)];m.render_row(y,&mut pixels,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+      let mut expected=vec![0;usize::from(w)];
+      super::super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(h-off)as i32,span as i32,text,true,ink);
+      assert!(pixels[x..x+span].iter().zip(&expected[x..x+span]).all(|(&a,&b)|(a==ink)==(b==ink)),"{w} {text:?} {y}");
+     }
+    }
+   }
+   click(&mut m,245,h-194);assert_eq!(m.studio.unwrap().page,Page::StyleHistory);
+   click(&mut m,100,h-90);assert_eq!(m.studio.unwrap().page,Page::Style);
+   assert_eq!(m.launcher_focus,Some(STYLE_HISTORY_INDEX));
+   click(&mut m,100,h-90);assert_eq!(m.studio.unwrap().page,Page::Compare);assert!(m.style==applied);
+   assert_eq!(m.frame.windows,windows);
   }
  }
  #[test]
@@ -1581,7 +1999,7 @@ mod contrast_tests{
    let mut m=fixture(w,h);let windows=m.frame.windows;let original=m.style;
    m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
    m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);
-   click(&mut m,155,h-211);assert_eq!(m.studio.unwrap().page,Page::Contrast);
+   click(&mut m,100,h-195);assert_eq!(m.studio.unwrap().page,Page::Contrast);
    let verify=|m:&mut Manager, fields:&[(usize,u16,usize,&[u8])],ink:u32|{
     for &(x,off,span,text) in fields{
      let scale=if text.len()*18<=span{3}else{2};

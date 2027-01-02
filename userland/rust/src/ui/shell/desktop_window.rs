@@ -84,7 +84,8 @@ const APPEARANCE_PANEL: LauncherRect = (20, 299, 340, 257);
 const SEARCH_PANEL: LauncherRect = (20, 262, 340, 220);
 const COMMAND_PANEL: LauncherRect = (20, 334, 340, 292);
 const COMMAND_REFINE_PANEL: LauncherRect = (20, 434, 340, 100);
-const COMMAND_ENTRY: LauncherRect = (226, 252, 122, 27);
+const COMMAND_CHOICE_RECT:ChoiceRect=(226,252,122,27);
+const COMMAND_ENTRY: LauncherRect = expand_choice_rect(COMMAND_CHOICE_RECT);
 #[path="shell_action_index.rs"]
 mod shell_action_index;
 use self::shell_action_index::{Command as IndexedCommand,Palette as ActionPalette,Target as CommandTarget,Refine as CommandRefine};
@@ -670,7 +671,13 @@ mod drag_snap;
 mod appearance_studio;
 use self::appearance_studio::{Action as StudioAction,Page as StudioPage,Studio,StyleSpec};
 
-type LauncherChoice = (LauncherRect, LauncherAction, &'static [u8], &'static [u8]);
+// Choice tables contain only bounded, compile-time panel coordinates. Keep
+// them compact; expand before all dynamic hit-test and rendering arithmetic.
+type ChoiceRect = (i16, i16, i16, i16);
+const fn expand_choice_rect((x,bottom,w,h):ChoiceRect)->LauncherRect{
+ (x as i32,bottom as i32,w as i32,h as i32)
+}
+type LauncherChoice = (ChoiceRect, LauncherAction, &'static [u8], &'static [u8]);
 use self::LauncherAction::{OpenOrganizer,OrganizerAction};
 const ORGANIZER_HOME:[LauncherChoice;if cfg!(feature="slint-about"){11}else{16}]=[
  ((32,270,180,32),OrganizerAction(Organize::Target(0)),b"TARGET FILES",b"FILES SELECTED"),
@@ -726,7 +733,7 @@ const ORGANIZER_PAIR_FIT:[LauncherChoice;7]=[
  ((224,89,180,32),OrganizerAction(Organize::PreviewCascade),b"CASCADE",b"CASCADE"),
  ((416,89,196,32),OrganizerAction(Organize::PreviewApply),b"APPLY PAIR",b""),
 ];
-const fn precision_choice(x:i32,y:i32,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
+const fn precision_choice(x:i16,y:i16,op:Organize,label:&'static [u8],selected:&'static [u8])->LauncherChoice{
  ((x,y,180,32),OrganizerAction(op),label,selected)
 }
 const ORGANIZER_PRECISION:[LauncherChoice;if cfg!(feature="slint-about"){10}else{16}]=[
@@ -926,7 +933,7 @@ const SEARCH_VIEW: &[LauncherChoice] = &[
  #[cfg(not(feature="slint-about"))]
  ((32, 69, 316, 24), LauncherAction::Notes, b"NOTES", b""),
  #[cfg(not(feature="slint-about"))]
- (COMMAND_ENTRY, LauncherAction::SearchCommands, b"COMMANDS", b""),
+ (COMMAND_CHOICE_RECT, LauncherAction::SearchCommands, b"COMMANDS", b""),
  #[cfg(not(feature="slint-about"))]
  ((32, 104, 316, 32), LauncherAction::SearchViews, b"FIND IN COMMANDS", b""),
  #[cfg(not(feature="slint-about"))]
@@ -1589,6 +1596,62 @@ impl Manager{
   #[cfg(feature="slint-about")]
   {let _=slot;true}
  }
+ #[cfg(not(feature="slint-about"))]
+ fn tooltip_allowed(&self)->bool{
+  self.frame.width>=256&&!self.down&&!self.recovery_release&&!self.frame.launcher&&self.switcher.is_none()
+     &&self.dock_quick.is_none()&&!self.status_tray.is_open()
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn status_tooltip(&self)->Option<(i32,i32,&'static [u8])>{
+  if self.tooltip_allowed()&&StatusTray::bar_hit(self.frame.width,self.frame.pointer_x,self.frame.pointer_y){
+   Some((i32::from(self.frame.width)-248,49,b"DESKTOP STATUS"))
+  }else{None}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn dock_tooltip(&self)->Option<(i32,&'static [u8])>{
+  if !self.tooltip_allowed(){return None;}
+  let (x,y,h)=(self.frame.pointer_x,self.frame.pointer_y,self.frame.height);
+  let bounds=|left,w|launcher_hit((left,DOCK_TOP,w,DOCK_HEIGHT),x,y,h);
+  let (left,w,label):(i32,i32,&[u8])=if bounds(DOCK_LAUNCHER.0,DOCK_LAUNCHER.1){
+   (DOCK_LAUNCHER.0,DOCK_LAUNCHER.1,b"OPEN APPS".as_slice())
+  }else if let Some((slot,(left,w,_)))=DOCK_APPS.into_iter().enumerate().find(|(_,c)|bounds(c.0,c.1)){
+   let app=self.frame.windows[slot];
+   let label:&[u8]=match (slot,app.minimized,self.frame.front as usize==slot+1){
+    (0,true,_)=>b"RESTORE FILES",(1,true,_)=>b"RESTORE TERMINAL",
+    (0,false,true)=>b"FILES IS ACTIVE",(1,false,true)=>b"TERMINAL IS ACTIVE",
+    (0,false,false)=>b"SWITCH TO FILES",_=>b"SWITCH TO TERMINAL",
+   };
+   (left,w,label)
+  }else if bounds(SETTINGS_DOCK.0,SETTINGS_DOCK.2){(SETTINGS_DOCK.0,SETTINGS_DOCK.2,b"DESKTOP SETTINGS")}
+  else if bounds(DOCK_MORE.0,DOCK_MORE.2){(DOCK_MORE.0,DOCK_MORE.2,b"MORE ACTIONS")}
+  else if bounds(ORGANIZER_DOCK.0,ORGANIZER_DOCK.2){(ORGANIZER_DOCK.0,ORGANIZER_DOCK.2,b"WINDOW ORGANIZER")}
+  else{return None;};
+  Some(((left+w/2-120).clamp(8,i32::from(self.frame.width)-248),label))
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn title_tooltip(&self)->Option<(i32,i32,&'static [u8])>{
+  if !self.tooltip_allowed(){return None;}
+  let (x,y)=(self.frame.pointer_x,self.frame.pointer_y);
+  let slot=self.window_at(x,y)?;
+  let window=self.frame.windows[slot];
+  let (right,label)=if let Some(right)=Self::minimize_action_right(slot,window).filter(|&r|title_action_hit(window,r,x,y)){
+   (right,if slot==0{b"MINIMIZE FILES".as_slice()}else{b"MINIMIZE TERMINAL"})
+  }else if self.tile_action_available(window)&&title_action_hit(window,tile_action_right(slot),x,y){
+   (tile_action_right(slot),if self.floating.is_some(){b"RESTORE LAYOUT".as_slice()}else{b"TILE WINDOWS"})
+  }else{return None;};
+  let (control_left,_)=title_action(window,right);
+  let top=i32::from(window.y)+35;
+  if top+26>i32::from(self.frame.height)-42{return None;}
+  Some(((control_left+9-120).clamp(8,i32::from(self.frame.width)-248),top,label))
+ }
+ fn window_at(&self,x:u16,y:u16)->Option<usize>{
+  let front=usize::from(self.frame.front-1);
+  [front,1-front].into_iter().find(|&index|{
+   let w=self.frame.windows[index];
+   !w.minimized&&x>=w.x&&y>=w.y&&u32::from(x)<u32::from(w.x)+u32::from(w.width)
+      &&u32::from(y)<u32::from(w.y)+u32::from(w.height)
+  })
+ }
  fn tile_action_available(&self, window:WindowFrame)->bool{
   window.width>=160&&(self.floating.is_some()||tile_layout(&self.frame).is_some())
  }
@@ -1910,6 +1973,8 @@ impl Manager{
      #[cfg(not(feature="slint-about"))]
      CommandTarget::DecimalMode=>SettingsPage::DecimalCalculator,
      #[cfg(not(feature="slint-about"))]
+     CommandTarget::UnitConversions=>SettingsPage::DecimalHistory(desktop_decimal_calculator::HistoryPage::UnitMenu),
+     #[cfg(not(feature="slint-about"))]
      CommandTarget::Converter=>SettingsPage::Converter,
      #[cfg(not(feature="slint-about"))]
      CommandTarget::Capacity=>SettingsPage::Capacity,
@@ -2013,16 +2078,16 @@ impl Manager{
   }}
  }
  #[cfg(not(feature="slint-about"))]
- fn app_result_rect(&self,rect:LauncherRect,action:LauncherAction)->LauncherRect{
-  let Some(search)=self.app_search.as_ref().filter(|s|s.active_commands().is_none())else{return rect;};
+ fn app_result_rect(&self,rect:ChoiceRect,action:LauncherAction)->LauncherRect{
+  let Some(search)=self.app_search.as_ref().filter(|s|s.active_commands().is_none())else{return expand_choice_rect(rect);};
   // Keep the exact App Search title lane free. When recovery is visible,
   // split only the ordinary Back row; the Clear and Commands targets stay put.
   if matches!(action,SearchBack)&&rect==SEARCH_VIEW[0].0&&search.can_recover_edit(){return (32,214,76,32);}
-  let bit=match action{Focus(1)=>1,Focus(2)=>2,LauncherAction::Notes=>4,_=>return rect};
+  let bit=match action{Focus(1)=>1,Focus(2)=>2,LauncherAction::Notes=>4,_=>return expand_choice_rect(rect)};
   // Keep app identity/focus slots stable, but draw and hit-test visible
   // results consecutively. No second index or mutable geometry cache.
   let rank=(search.visible_mask()&(bit-1)).count_ones() as usize;
-  SEARCH_VIEW[2+rank].0
+  expand_choice_rect(SEARCH_VIEW[2+rank].0)
  }
  fn launcher_choice_visible(&self,action:LauncherAction)->bool{
   match (&self.app_search,action){
@@ -2115,7 +2180,7 @@ impl Manager{
    LauncherAction::Capacity(key)=>self.capacity.enabled(key),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::DecimalHistory(a)=>match self.settings{
-    Some(SettingsPage::DecimalCalculator)=>matches!(a,desktop_decimal_calculator::HistoryAction::Open),
+    Some(SettingsPage::DecimalCalculator)=>matches!(a,desktop_decimal_calculator::HistoryAction::Open|desktop_decimal_calculator::HistoryAction::UnitOpen),
     Some(SettingsPage::DecimalHistory(page))=>self.decimal_calculator.history_enabled(page,a),
     _=>false,
    },
@@ -2729,6 +2794,12 @@ impl Manager{
      (Some(P::PercentMenu),A::Back)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(8);
      },
+     (None,A::UnitOpen) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitMenu|P::UnitMore|P::UnitExtra),A::UnitEdit)=>{
+      self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(desktop_decimal_calculator::UNITS_ENTRY);
+     },
      (Some(P::List),A::UnitOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(0);
      },
@@ -2738,7 +2809,13 @@ impl Manager{
      (Some(P::UnitMore),A::UnitPrevious)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(5);
      },
-     (Some(P::UnitMenu|P::UnitMore),A::UnitSelect(pair))=>{
+     (Some(P::UnitMore),A::UnitNext)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitExtra));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitExtra),A::UnitPrevious)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMore));self.launcher_focus=Some(5);
+     },
+     (Some(P::UnitMenu|P::UnitMore|P::UnitExtra),A::UnitSelect(pair))=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitDetail(pair,false)));self.launcher_focus=Some(0);
      },
      (Some(P::UnitDetail(pair,reverse)),A::UnitFormula)=>{
@@ -2755,7 +2832,7 @@ impl Manager{
      },
      (Some(P::UnitDetail(pair,_)),A::Back)=>{
       let slot=desktop_decimal_calculator::UnitPair::ALL.iter().position(|&p|p==pair).unwrap_or(0);
-      self.settings=Some(SettingsPage::DecimalHistory(if slot<4{P::UnitMenu}else{P::UnitMore}));
+      self.settings=Some(SettingsPage::DecimalHistory(if slot<4{P::UnitMenu}else if slot<8{P::UnitMore}else{P::UnitExtra}));
       self.launcher_focus=Some(slot%4);
      },
      (Some(P::UnitMenu),A::Back)=>{
@@ -3442,6 +3519,8 @@ impl Manager{
    Action::FocusLayout=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);},
    #[cfg(not(feature="slint-about"))]
    Action::WindowVisibility=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::Visibility);},
+   #[cfg(not(feature="slint-about"))]
+   Action::UnitConversions=>{self.open_settings();self.settings=Some(SettingsPage::DecimalHistory(desktop_decimal_calculator::HistoryPage::UnitMenu));},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
@@ -3712,6 +3791,8 @@ impl Manager{
          .position(|&(rect,action,_,_)|{
           #[cfg(not(feature="slint-about"))]
           let rect=next.app_result_rect(rect,action);
+          #[cfg(feature="slint-about")]
+          let rect=expand_choice_rect(rect);
           next.launcher_choice_visible(action)&&launcher_hit(rect,x,y,next.frame.height)
          }){
         if next.help_activation_target(slot){next.note_help_input(help::CLICK);}
@@ -3725,10 +3806,8 @@ impl Manager{
       None if next.frame.launcher=>next.set_launcher(false),
       None=>{
        let front=next.frame.front as usize-1;
-       for index in [front,1-front]{
+       if let Some(index)=next.window_at(x,y){
         let w=next.frame.windows[index];
-        if !w.minimized&&x>=w.x&&y>=w.y&&(x as u32)<w.x as u32+w.width as u32&&
-           (y as u32)<w.y as u32+w.height as u32{
          if Self::minimize_action_right(index,w).is_some_and(|right|title_action_hit(w,right,x,y)){
           next.minimize_window(index);
          }else if next.tile_action_available(w)&&title_action_hit(w,tile_action_right(index),x,y){
@@ -3746,8 +3825,6 @@ impl Manager{
            next.drag=Some((index,x as i32-w.x as i32,y as i32-w.y as i32));
           }
          }
-         break;
-        }
        }
       }
      }
@@ -3877,13 +3954,12 @@ impl Manager{
      masks[0]&masks[1]!=0||masks[0]&masks[2]!=0||masks[1]&masks[2]!=0{return None;}
   let color=|r:u32,g:u32,b:u32|(masks[0]/255)*r|(masks[1]/255)*g|(masks[2]/255)*b;
   // Interpolate once per scanline, with no blur or framebuffer reads.
-  let blend=|a:u32,b:u32|{
-   let span=u32::from(height.saturating_sub(1).max(1));
-   (a*(span-u32::from(y))+b*u32::from(y))/span
-  };
   // Only shell chrome changes; existing app surfaces keep their contrast.
   let shown_theme=self.studio.map_or(self.theme,|studio|studio.shown_theme(self.theme));
   let style=self.studio.map_or(self.style,|studio|studio.shown_style(self.style));
+  let span=u32::from(height.saturating_sub(1).max(1));
+  let weight=style.wallpaper_position(u32::from(y),span);
+  let blend=|a:u32,b:u32|(a*(span-weight)+b*weight)/span;
   let mut palette=shown_theme.palette();
   style.palette(&mut palette);
   if self.access&HIGH_CONTRAST!=0{
@@ -3973,14 +4049,26 @@ impl Manager{
      icons::draw(&mut r,ix,h-28,if minimized{Icon::Restore}else{icons::app(slot)},cue_ink);
     }
    }
-   if aid(aids::DOCK_KEYS){
-    for (x,w) in [(apps_x,apps_width),(sx,sw),(ox,ow),(more_x,more_w), (DOCK_APPS[0].0,DOCK_APPS[0].1),(DOCK_APPS[1].0,DOCK_APPS[1].1)]{
+   for (x,w) in [(apps_x,apps_width),(sx,sw),(ox,ow),(more_x,more_w), (DOCK_APPS[0].0,DOCK_APPS[0].1),(DOCK_APPS[1].0,DOCK_APPS[1].1)]{
+    if aid(aids::DOCK_KEYS){
      r.fill(x,h-DOCK_TOP,w,1,white);r.fill(x,h-DOCK_TOP+DOCK_HEIGHT-1,w,1,color(16,19,28));
+    }
+    #[cfg(not(feature="slint-about"))]
+    if !self.down&&!self.recovery_release&&self.switcher.is_none()&&self.dock_quick.is_none()
+        &&launcher_hit((x,DOCK_TOP,w,DOCK_HEIGHT),self.frame.pointer_x,self.frame.pointer_y,height){
+     // Keep hover in the spare interior gutter, separate from active
+     // underline, icon, focus and accessible outline.
+     let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+     r.fill(x+8,h-14,w-16,2,cue);
     }
    }
    }
   }
   let front=usize::from(self.frame.front-1);
+  #[cfg(not(feature="slint-about"))]
+  let hover_window=if self.frame.launcher||self.down||self.recovery_release||self.switcher.is_some()
+     ||self.dock_quick.is_some()||self.status_tray.is_open(){None}
+    else{self.window_at(self.frame.pointer_x,self.frame.pointer_y)};
   for slot in [1-front,front]{
    let w=self.frame.windows[slot];if w.minimized{continue;}
    let (x,wy,ww,wh)=(i32::from(w.x),i32::from(w.y),i32::from(w.width),i32::from(w.height));
@@ -4034,6 +4122,11 @@ impl Manager{
       r.fill(left,top,1,TITLE_ACTION_SIZE,white);
       r.fill(left+TITLE_ACTION_SIZE-1,top,1,TITLE_ACTION_SIZE,white);
      }
+     #[cfg(not(feature="slint-about"))]
+     if hover_window==Some(slot)&&title_action_hit(w,right,self.frame.pointer_x,self.frame.pointer_y){
+      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
+     }
      r.fill(left+5,top+8,8,2,action_ink);
     }
     if self.tile_action_available(w){
@@ -4044,6 +4137,11 @@ impl Manager{
       r.fill(left,top+TITLE_ACTION_SIZE-1,TITLE_ACTION_SIZE,1,white);
       r.fill(left,top,1,TITLE_ACTION_SIZE,white);
       r.fill(left+TITLE_ACTION_SIZE-1,top,1,TITLE_ACTION_SIZE,white);
+     }
+     #[cfg(not(feature="slint-about"))]
+     if hover_window==Some(slot)&&title_action_hit(w,tile_action_right(slot),self.frame.pointer_x,self.frame.pointer_y){
+      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+      r.fill(left+2,top+2,2,TITLE_ACTION_SIZE-4,cue);
      }
      if self.floating.is_some(){
       // Overlapping window glyph restores the previous floating layout.
@@ -4112,6 +4210,20 @@ impl Manager{
    if slot!=front&&self.access&HIGH_CONTRAST==0{self.display_tools.dim(pixels,y,w.x,w.y,w.width,w.height,masks);}
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
+  #[cfg(not(feature="slint-about"))]
+  {
+   let py=i32::from(self.frame.pointer_y);
+   let tip=if (h-73..h-47).contains(&r.y){self.dock_tooltip().map(|(x,label)|(x,h-73,label))}
+    else{None}.or_else(||if (49..75).contains(&r.y){self.status_tooltip()}else{None})
+    .or_else(||if (py+8..py+60).contains(&r.y){self.title_tooltip()}else{None});
+   if let Some((left,top,label))=tip{
+    if (top..top+26).contains(&r.y){
+     r.fill(left,top,240,26,line);r.fill(left+1,top+1,238,24,shell);
+     if self.access_tools.large_labels(){dock_quick::fitted_label(&mut r,left+10,top+3,220,label,true,ink);}
+     else{r.text(left+10,top+6,label,ink);}
+    }
+   }
+  }
   if let Some(switcher)=self.switcher{
    if !cull||switcher.row_visible(width,height,y){
     #[cfg(not(feature="slint-about"))]
@@ -4267,7 +4379,7 @@ impl Manager{
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
-   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary|StudioPage::ContrastDelta));
+   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::Compare|StudioPage::Style|StudioPage::Gallery|StudioPage::Recipes|StudioPage::RecipeRecovery|StudioPage::RecipeCompare|StudioPage::RecipeTokens|StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary|StudioPage::ContrastDelta));
    #[cfg(feature="slint-about")] let large_accent=false;
    #[cfg(not(feature="slint-about"))]
    let large_about=self.access_tools.large_labels()&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport));
@@ -4854,8 +4966,15 @@ impl Manager{
       .and_then(|c|if let LauncherAction::Studio(a)=c.1{Some(a)}else{None});
      studio.render_applied_history(&mut r,h,ink,rgb,self.theme,self.style,focused,large_accent);
     }
+    else if studio.page==StudioPage::Compare&&large_accent{studio.render_large_compare(&mut r,h,ink,rgb);}
+    else if studio.page==StudioPage::Style&&large_accent{studio.render_large_style(&mut r,h,ink,rgb);}
+    else if studio.page==StudioPage::Gallery&&large_accent{studio.render_large_gallery(&mut r,h,ink,rgb);}
+    else if studio.page==StudioPage::Recipes&&large_accent{studio.render_large_recipes(&mut r,h,ink,rgb);}
     else if studio.page==StudioPage::AccentGallery{studio.render_accent_gallery(&mut r,h,ink,rgb,large_accent);}
     else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool(),large_accent);}
+    else if studio.page==StudioPage::RecipeRecovery&&large_accent{studio.render_large_recipe_recovery(&mut r,h,ink);}
+    else if studio.page==StudioPage::RecipeCompare&&large_accent{studio.render_large_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
+    else if studio.page==StudioPage::RecipeTokens&&large_accent{studio.render_large_recipe_tokens(&mut r,h,ink);}
     else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
     else if studio.page==StudioPage::RecipeTokens{studio.render_recipe_tokens(&mut r,h,ink);}
     else{studio.render(&mut r,h,ink,rgb);}
@@ -4868,6 +4987,8 @@ impl Manager{
     if !self.launcher_choice_visible(action){continue;}
     #[cfg(not(feature="slint-about"))]
     let (left,bottom,width,rows)=self.app_result_rect((left,bottom,width,rows),action);
+    #[cfg(feature="slint-about")]
+    let (left,bottom,width,rows)=expand_choice_rect((left,bottom,width,rows));
     // Preserve a conservative margin for enlarged labels, all focus
     // outlines and the dedicated sample/icon cells. No other row can
     // receive a pixel from this choice, and hit testing is unchanged.
@@ -5089,11 +5210,19 @@ impl Manager{
       r.fill(x+1,h-bottom+12,6,8,rgb(sample));
      }
     }
+    #[cfg(not(feature="slint-about"))]
+    if enabled&&self.launcher_focus!=Some(slot)&&!self.down&&!self.recovery_release
+       &&self.session.is_none()&&launcher_hit((left,bottom,width,rows),self.frame.pointer_x,self.frame.pointer_y,height){
+     // Released pointer location is only a visual cue in the unused
+     // left gutter. It never changes focus, selection, or action authority.
+     let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+     r.fill(left+2,h-bottom+2,3,rows-4,cue);
+    }
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
      #[cfg(not(feature="slint-about"))]
-     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastDelta|StudioAction::ContrastDeltaBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(..)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
+     let lesson_row=lesson.is_some()||matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))&&self.access_tools.large_labels()||matches!(action,LauncherAction::FavoriteOrder|LauncherAction::FavoriteOrderBack|LauncherAction::FavoriteOrderUndo|LauncherAction::FavoriteShift(_))||matches!(self.settings,Some(SettingsPage::Guide(help::Page::KeyGuide(_)|help::Page::Status|help::Page::Access|help::Page::AccessDetail)))||matches!(action,LauncherAction::Studio(_))&&large_accent||matches!(action,LauncherAction::Studio(StudioAction::Contrast|StudioAction::ContrastRole(_)|StudioAction::ContrastSummary|StudioAction::ContrastSummaryBack|StudioAction::ContrastDelta|StudioAction::ContrastDeltaBack|StudioAction::ContrastLowest(_)|StudioAction::ContrastBack|StudioAction::ContrastDetailBack|StudioAction::ContrastStep(_)|StudioAction::AccentGallery|StudioAction::AccentPick(_)|StudioAction::AccentUse|StudioAction::AccentCancel|StudioAction::AccentInfo|StudioAction::AccentInfoBack|StudioAction::StyleHistory|StudioAction::StyleHistoryBack|StudioAction::StyleUndo|StudioAction::StyleRedo|StudioAction::StyleCompare|StudioAction::StyleCompareBack|StudioAction::AppliedHistory|StudioAction::AppliedHistoryBack|StudioAction::AppliedUndo|StudioAction::AppliedRedo|StudioAction::AppliedPreview))||matches!(action,LauncherAction::Help(help::Action::IndexOpen|help::Action::IndexPage(..)|help::Action::IndexBack))||matches!(self.settings,Some(SettingsPage::Calculator|SettingsPage::DecimalCalculator|SettingsPage::DecimalHistory(_)|SettingsPage::CalculatorHistory(_)|SettingsPage::Converter|SettingsPage::Capacity|SettingsPage::DisplayTools(_)));
      #[cfg(feature="slint-about")]
      let lesson_row=false;
      if matches!(action,LauncherAction::CommandRefine(_))||lesson_row&&!self.access_tools.outline_focus(){
@@ -5506,3 +5635,33 @@ mod organizer_tests;
 #[cfg(test)]
 #[path="desktop_theme_token_tests.rs"]
 mod desktop_theme_token_tests;
+
+#[cfg(test)]
+mod compact_choice_geometry_tests{
+ use super::*;
+ #[test]
+ fn packed_static_rectangles_preserve_signed_expansion_and_exact_hit_edges(){
+  assert_eq!(core::mem::size_of::<ChoiceRect>(),8);
+  assert!(core::mem::size_of::<LauncherChoice>()<core::mem::size_of::<(LauncherRect,LauncherAction,&[u8],&[u8])>());
+  assert_eq!(expand_choice_rect((i16::MIN,i16::MAX,0,1)),(-32768,32767,0,1));
+  // Independent half-open edge oracle on real tables, including compact
+  // header rows and the full-width organizer panel.
+  for height in [480u16,800]{
+   for choices in [SEARCH_VIEW,COMMAND_VIEW,APPS_VIEW,&ORGANIZER_HOME[..],&SETTINGS_HOME[..],&APPEARANCE_VIEW[..]]{
+    for &(packed,_,_,_) in choices{
+     let (left,bottom,width,rows)=packed;
+     assert!(left>=0&&bottom>0&&width>0&&rows>0);
+     let rect=expand_choice_rect(packed);
+     let (x,y)=(i32::from(left),i32::from(height)-i32::from(bottom));
+     let (w,h)=(i32::from(width),i32::from(rows));
+     for px in [x-1,x,x+w-1,x+w]{for py in [y-1,y,y+h-1,y+h]{
+      if let (Ok(px),Ok(py))=(u16::try_from(px),u16::try_from(py)){
+       let inside=i32::from(px)>=x&&i32::from(px)<x+w&&i32::from(py)>=y&&i32::from(py)<y+h;
+       assert_eq!(launcher_hit(rect,px,py,height),inside);
+      }
+     }}
+    }
+   }
+  }
+ }
+}

@@ -1,5 +1,5 @@
 use super::*;
-const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{31};
+const ROUTE_COUNT:usize=if cfg!(feature="slint-about"){8}else{32};
 fn manager()->Manager{
  let mut bytes=[0u8;64];
  bytes[..4].copy_from_slice(b"IWM1");
@@ -33,38 +33,38 @@ fn palette_ranks_exact_titles_and_combined_keywords_and_bounds_pages(){
  assert_eq!(p.count(),ROUTE_COUNT);
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Files);
  assert!(p.item(4).is_none());
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"31 RESULTS 1/8 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  1/2 "}else{b"32 RESULTS 1/8 "});
  assert!(!p.move_page(false));
  assert!(p.move_page(true));
- assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"31 RESULTS 2/8 "});
+ assert_eq!(&p.page_status(),if cfg!(feature="slint-about"){b"8 RESULTS  2/2 "}else{b"32 RESULTS 2/8 "});
  assert_eq!(p.item(0).unwrap().target,CommandTarget::Accessibility);
  #[cfg(not(feature="slint-about"))]
  {
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 3/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 3/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Organizer);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ScreenCheck);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 4/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 4/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::LayoutReview);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Checkpoint);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::ThemeStudio);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::ThemeRecipes);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 5/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 5/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DesktopTour);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::WindowOverlap);
   assert!(p.move_page(true));
-  assert_eq!(&p.page_status(),b"31 RESULTS 6/8 ");
+  assert_eq!(&p.page_status(),b"32 RESULTS 6/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::Notes);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::Calculator);
   assert_eq!(p.item(2).unwrap().target,CommandTarget::Converter);
   assert_eq!(p.item(3).unwrap().target,CommandTarget::Capacity);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"31 RESULTS 7/8 ");
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"32 RESULTS 7/8 ");
   assert_eq!(p.item(0).unwrap().target,CommandTarget::DockQuick);
   assert_eq!(p.item(1).unwrap().target,CommandTarget::DockPins);assert_eq!(p.item(2).unwrap().target,CommandTarget::HindiLabels);assert_eq!(p.item(3).unwrap().target,CommandTarget::SessionChanges);
-  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"31 RESULTS 8/8 ");
-  assert_eq!(p.item(0).unwrap().target,CommandTarget::FocusLayout);assert_eq!(p.item(1).unwrap().target,CommandTarget::DecimalMode);assert_eq!(p.item(2).unwrap().target,CommandTarget::WindowVisibility);assert!(p.item(3).is_none());
+  assert!(p.move_page(true));assert_eq!(&p.page_status(),b"32 RESULTS 8/8 ");
+  assert_eq!(p.item(0).unwrap().target,CommandTarget::FocusLayout);assert_eq!(p.item(1).unwrap().target,CommandTarget::DecimalMode);assert_eq!(p.item(2).unwrap().target,CommandTarget::WindowVisibility);assert_eq!(p.item(3).unwrap().target,CommandTarget::UnitConversions);
  }
  assert!(!p.move_page(true));
  for &b in b"view contrast"{p.key(b);}
@@ -945,7 +945,7 @@ fn compact_app_result_geometry_is_shared_for_all_nonzero_match_masks(){
    if mask&(1<<(slot-2))==0{assert!(!m.launcher_choice_visible(action));continue;}
    assert!(m.launcher_choice_visible(action));
    let actual=m.app_result_rect(rect,action);
-   assert_eq!(actual,SEARCH_VIEW[2+rank].0);
+   assert_eq!(actual,expand_choice_rect(SEARCH_VIEW[2+rank].0));
    rank+=1;
   }
   // Focused app identity remains stable, but a query edit invalidates the
@@ -1729,7 +1729,7 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
   hit(&mut m,dock_quick::cell(panel,8));
   assert!(m.status_tray.is_open());assert_eq!(m.front(),2);assert_eq!(m.frame.windows,windows);
   m.control(b"Ka").unwrap();assert!(!m.status_tray.is_open());
-  for (steps,pin) in [(1,Pin::WindowVisibility),(2,Pin::DecimalMode),(3,Pin::FocusLayout),(4,Pin::Favorites),(5,Pin::Status),(6,Pin::Recent)]{
+  for (steps,pin) in [(1,Pin::UnitConversions),(2,Pin::WindowVisibility),(3,Pin::DecimalMode),(4,Pin::FocusLayout),(5,Pin::Favorites),(6,Pin::Status),(7,Pin::Recent),(8,Pin::Capacity)]{
    click(&mut m,550,height-24);hit(&mut m,dock_quick::pin_entry(panel));
    hit(&mut m,dock_quick::pin_cell(panel,2,false));hit(&mut m,dock_quick::pin_cell(panel,2,true));
    for _ in 0..steps{hit(&mut m,dock_quick::pin_cell(panel,0,true));}
@@ -1745,6 +1745,8 @@ fn dock_status_and_recent_pin_destinations_share_real_modal_state_and_recovery()
    hit(&mut m,dock_quick::pin_cell(panel,0,false));
    assert_eq!(m.status_tray.is_open(),pin==Pin::Status);assert_eq!(m.recent_open(),pin==Pin::Recent);assert_eq!(m.favorite_open(),pin==Pin::Favorites);assert_eq!(m.organizer.page==Some(OrganizerPage::FocusMode),pin==Pin::FocusLayout);
    assert_eq!(m.settings==Some(SettingsPage::DecimalCalculator),pin==Pin::DecimalMode);
+   assert_eq!(m.settings==Some(SettingsPage::Capacity),pin==Pin::Capacity);
+   assert_eq!(m.settings==Some(SettingsPage::DecimalHistory(desktop_decimal_calculator::HistoryPage::UnitMenu)),pin==Pin::UnitConversions);
    assert_eq!(m.organizer.page==Some(OrganizerPage::Visibility),pin==Pin::WindowVisibility);
    assert_eq!(m.recent_commands,history);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
    assert!(!m.open_notes);
@@ -2571,4 +2573,199 @@ fn query_history_keyboard_clear_has_distinct_cancel_and_commit_stops(){
   assert!(m.query_open()&&!m.query_clear());assert!(m.query_history.item(0).is_none());
   assert_eq!(m.recent_commands,recent);assert_eq!(m.command_palette().unwrap().snapshot(),original);
  }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn launcher_hover_is_visual_only_and_never_acquires_keyboard_or_pointer_authority(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();
+  let mut frame=m.frame;frame.width=w;frame.height=h;
+  for (i,window) in frame.windows.iter_mut().enumerate(){window.x=40+220*i as u16;window.y=75+100*i as u16;window.width=320;window.height=240;}
+  frame.pointer_x=w-8;frame.pointer_y=100;
+  m=Manager::new(&frame.wire()).unwrap();
+  let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{
+   let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();
+  };
+  let color=|m:&Manager,y:u16,x:usize|{
+   let mut row=vec![0;usize::from(w)];m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row[x]
+  };
+  for large in [false,true]{
+   if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);m.access_tools.apply(desktop_accessibility_extra::COOL_ACCENT,&mut m.launcher_focus);m.access=HIGH_CONTRAST;}
+   m.control(b"Ka").unwrap();m.control(b"K\t").unwrap();
+   let focus=m.launcher_focus;let windows=m.frame.windows;let front=m.front();assert_eq!(focus,Some(0));
+   let y=h-130;let baseline=color(&m,y,34);
+   motion(&mut m,100,y,0);
+   assert_eq!(color(&m,y,34),if large{0x69d8ff}else{0xf79f3c});
+   assert_eq!(m.launcher_focus,focus);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+   m.quarantine_pointer();assert_eq!(color(&m,y,34),baseline);
+   motion(&mut m,100,y,1);assert_eq!(color(&m,y,34),baseline);assert_eq!(m.launcher_focus,focus);
+   motion(&mut m,100,y,0);assert_eq!(m.launcher_focus,focus);
+   motion(&mut m,w-8,100,0);assert_eq!(color(&m,y,34),baseline);
+   m.control(b"K\n").unwrap();assert_eq!(m.front(),1);assert!(!m.frame.launcher);
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pointer_cue_is_absent_on_disabled_recipe_and_confirmation_controls(){
+ let mut m=manager();let (w,h)=m.dimensions();
+ let point=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
+ let pixel=|m:&Manager,x:usize,y:u16|{let mut r=vec![0;usize::from(w)];m.render_row(y,&mut r,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();r[x]};
+ m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+ click(&mut m,245,h-102);click(&mut m,84,h-76);
+ let selected=m.launcher_focus;
+ assert!(m.studio.is_some_and(|s|!s.enabled(StudioAction::PreviewRecipe)));
+ point(&mut m,w-8,100);let baseline=pixel(&m,34,h-130);
+ point(&mut m,100,h-130);assert_eq!(pixel(&m,34,h-130),baseline);
+ assert_eq!(m.launcher_focus,selected);assert!(m.theme==CrystalLight);
+ m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();m.control(b"Vj").unwrap();
+ let choice=m.launcher_choices().iter().enumerate().find(|(slot,c)|m.launcher_focus!=Some(*slot)&&m.launcher_choice_enabled(c.1)).unwrap().1;
+ let (x,b,wc,hc)=expand_choice_rect(choice.0);let y=i32::from(h)-b+hc/2;
+ point(&mut m,w-8,100);let baseline=pixel(&m,(x+2)as usize,y as u16);
+ point(&mut m,(x+wc/2)as u16,y as u16);assert_eq!(pixel(&m,(x+2)as usize,y as u16),baseline);
+ assert!(m.session.is_some());
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn title_control_hover_respects_topmost_window_and_never_changes_focus_until_click(){
+ let mut m=manager();let mut frame=m.frame;frame.width=1280;frame.height=800;
+ frame.windows[0]=WindowFrame{x:45,y:75,width:320,height:240,minimized:false};
+ frame.windows[1]=WindowFrame{x:320,y:70,width:320,height:240,minimized:false};frame.front=2;
+ frame.pointer_x=1272;frame.pointer_y=100;m=Manager::new(&frame.wire()).unwrap();
+ let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();};
+ let pixel=|m:&Manager,x:i32,y:i32|{let mut row=vec![0;1280];m.render_row(y as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row[x as usize]};
+ let (left,top)=title_action(frame.windows[0],FILES_MINIMIZE_RIGHT);
+ let before=pixel(&m,left+2,top+14);let windows=m.frame.windows;
+ motion(&mut m,(left+12)as u16,(top+5)as u16,0);
+ assert_eq!(m.window_at((left+12)as u16,(top+5)as u16),Some(1));assert!(m.title_tooltip().is_none());
+ assert_eq!(pixel(&m,left+2,top+14),before);
+ motion(&mut m,(left+6)as u16,(top+5)as u16,0);
+ assert_eq!(m.window_at((left+6)as u16,(top+5)as u16),Some(0));
+ assert_eq!(pixel(&m,left+2,top+14),0xf79f3c);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
+ let (tip_x,tip_y,label)=m.title_tooltip().unwrap();assert_eq!(label,b"MINIMIZE FILES");
+ assert_eq!(tip_y,110);
+ for row in tip_y+6..tip_y+20{
+  let mut actual=vec![0;1280];m.render_row(row as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  let mut expected=vec![0;1280];SceneRow{y:row,pixels:&mut expected}.text(tip_x+10,tip_y+6,label,0x263550);
+  let x=(tip_x+10)as usize;assert!(actual[x..x+220].iter().zip(&expected[x..x+220]).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+ }
+ m.control(b"Ka").unwrap();assert_eq!(pixel(&m,left+2,top+14),before);assert!(m.title_tooltip().is_none());
+ m.control(b"Ka").unwrap();
+ click(&mut m,(left+6)as u16,(top+5)as u16);
+ assert!(m.frame.windows[0].minimized);assert_eq!(m.front(),2);
+ m.control(b"K1").unwrap();
+ let (left,top)=title_action(m.frame.windows[0],tile_action_right(0));
+ let windows=m.frame.windows;motion(&mut m,(left+9)as u16,(top+9)as u16,0);
+ assert_eq!(pixel(&m,left+2,top+14),0xf79f3c);assert_eq!(m.frame.windows,windows);
+ assert_eq!(m.title_tooltip().unwrap().2,b"TILE WINDOWS");
+ click(&mut m,(left+9)as u16,(top+9)as u16);
+ assert!(m.floating.is_some());assert_ne!(m.frame.windows,windows);
+ let (left,top)=title_action(m.frame.windows[0],tile_action_right(0));
+ motion(&mut m,(left+9)as u16,(top+9)as u16,0);
+ assert_eq!(m.title_tooltip().unwrap().2,b"RESTORE LAYOUT");
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn dock_hover_keeps_active_marker_and_minimized_window_unchanged_until_click(){
+ let mut m=manager();let (w,h)=m.dimensions();
+ let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();};
+ let pixel=|m:&Manager,x:usize,y:u16|{let mut row=vec![0;usize::from(w)];m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row[x]};
+ m.control(b"K2").unwrap();m.control(b"Km").unwrap();assert!(m.frame.windows[1].minimized);
+ motion(&mut m,w-8,100,0);
+ let before=pixel(&m,270,h-14);let active=pixel(&m,140,h-11);let windows=m.frame.windows;
+ for (x,width) in [(20,90),(120,122),(252,150),(412,110),(528,50),(582,50)]{
+  motion(&mut m,(x+width/2)as u16,h-25,0);
+  assert_eq!(pixel(&m,(x+10)as usize,h-14),0xf79f3c);
+  assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);assert_eq!(pixel(&m,140,h-11),active);
+ }
+ motion(&mut m,w-8,100,0);assert_eq!(pixel(&m,270,h-14),before);
+ motion(&mut m,300,h-25,0);assert_eq!(pixel(&m,270,h-14),0xf79f3c);
+ m.quarantine_pointer();assert_eq!(pixel(&m,270,h-14),before);motion(&mut m,300,h-25,0);
+ assert!(m.frame.windows[1].minimized);click(&mut m,300,h-25);
+ assert_eq!(m.front(),2);assert!(!m.frame.windows[1].minimized);
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn dock_tooltips_are_stable_exact_action_descriptions_with_no_new_input_authority(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();let mut frame=m.frame;frame.width=w;frame.height=h;
+  for (i,window) in frame.windows.iter_mut().enumerate(){window.x=40+220*i as u16;window.y=75+100*i as u16;window.width=320;window.height=240;}
+  frame.pointer_x=w-8;frame.pointer_y=100;
+  m=Manager::new(&frame.wire()).unwrap();
+  let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();};
+  let windows=m.frame.windows;
+  for (x,wc,label) in [(20,90,b"OPEN APPS".as_slice()),(120,122,b"FILES IS ACTIVE"),(252,150,b"SWITCH TO TERMINAL"),
+     (412,110,b"DESKTOP SETTINGS"),(528,50,b"MORE ACTIONS"),(582,50,b"WINDOW ORGANIZER")]{
+   motion(&mut m,(x+wc/2)as u16,h-25,0);
+   let (left,shown)=m.dock_tooltip().unwrap();assert_eq!(shown,label);
+   assert!(left>=8&&left+240<=i32::from(w)-8);
+   motion(&mut m,(x+1)as u16,h-25,0);assert_eq!(m.dock_tooltip(),Some((left,label)));
+   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),1);
+  }
+  m.control(b"K2").unwrap();m.control(b"Km").unwrap();motion(&mut m,320,h-25,0);
+  let (left,label)=m.dock_tooltip().unwrap();assert_eq!(label,b"RESTORE TERMINAL");
+  for large in [false,true]{
+   if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);m.access=HIGH_CONTRAST;}
+   let ink=if large{0xffffff}else{0x263550};let off=if large{70}else{67};
+   for dy in 0..if large{21}else{14}{
+    let y=h-off+dy;let mut actual=vec![0;usize::from(w)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+    let mut expected=vec![0;usize::from(w)];
+    super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},left+10,(h-off)as i32,220,label,large,ink);
+    let start=(left+10)as usize;assert!(actual[start..start+220].iter().zip(&expected[start..start+220]).all(|(&a,&b)|(a==ink)==(b==ink)));
+   }
+  }
+  m.control(b"Ka").unwrap();assert!(m.dock_tooltip().is_none());m.control(b"Ka").unwrap();
+  m.quarantine_pointer();assert!(m.dock_tooltip().is_none());motion(&mut m,320,h-25,0);assert!(m.dock_tooltip().is_some());
+  click(&mut m,320,h-25);assert_eq!(m.front(),2);assert!(!m.frame.windows[1].minimized);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn status_tooltip_uses_existing_bar_hit_and_never_opens_tray_until_pressed(){
+ for (width,height) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();let mut raw=m.frame;
+  raw.width=width;raw.height=height;
+  for (i,window) in raw.windows.iter_mut().enumerate(){window.x=40+220*i as u16;window.y=75+100*i as u16;window.width=320;window.height=240;}
+  raw.pointer_x=width/2;raw.pointer_y=height/2;m=Manager::new(&raw.wire()).unwrap();
+  let motion=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
+  let wins=m.frame.windows;
+  motion(&mut m,width-90,47);assert!(m.status_tooltip().is_none());
+  motion(&mut m,width-90,22);
+  assert_eq!(m.status_tooltip(),Some((i32::from(width)-248,49,b"DESKTOP STATUS".as_slice())));
+  assert!(!m.status_tray.is_open());assert_eq!(m.frame.windows,wins);
+  click(&mut m,width-90,22);assert!(m.status_tray.is_open());assert!(m.status_tooltip().is_none());assert_eq!(m.frame.windows,wins);
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn unit_conversion_command_reuses_existing_session_reset_and_preserves_value_within_edit_route(){
+ use desktop_decimal_calculator::HistoryPage as H;
+ let mut m=manager();let h=m.frame.height;let windows=m.frame.windows;
+ m.open_settings();m.settings=Some(SettingsPage::DecimalCalculator);
+ for k in b"100"{m.control(&[b'U',*k]).unwrap();}
+ let old=m.decimal_calculator;
+ m.control(b"Ka").unwrap();
+ let original=m.decimal_calculator;assert_ne!(old,original);
+ app_search(&mut m);click(&mut m,260,h-240);click(&mut m,290,h-56);
+ type_bytes(&mut m,b"unit conversions");
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::UnitConversions);
+ m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::UnitConversions);
+ assert!(m.settings.is_none());assert_eq!(m.decimal_calculator,original);
+ click(&mut m,100,h-80);assert!(m.command_preview().is_none());assert_eq!(m.decimal_calculator,original);
+ m.control(b"K\n").unwrap();click(&mut m,250,h-80);
+ assert!(m.settings==Some(SettingsPage::DecimalHistory(H::UnitMenu)));assert_eq!(m.decimal_calculator,original);
+ click(&mut m,100,h-58);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+ for k in b"100"{m.control(&[b'U',*k]).unwrap();}
+ let entered=m.decimal_calculator;click(&mut m,230,h-278);assert!(m.settings==Some(SettingsPage::DecimalHistory(H::UnitMenu)));
+ click(&mut m,100,h-236);assert!(matches!(m.settings,Some(SettingsPage::DecimalHistory(H::UnitDetail(..)))));
+ click(&mut m,100,h-90);click(&mut m,100,h-58);
+ assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.decimal_calculator,entered);
+ assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
 }
