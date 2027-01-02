@@ -569,6 +569,46 @@ impl Palette{
 }
 
 #[cfg(all(test,not(feature="slint-about")))]
+mod query_history_contract{
+ use super::*;
+ fn typed(query:&[u8])->Palette{let mut p=Palette::new();for &b in query{p.key(b);}p}
+ #[test]
+ fn successful_queries_retain_four_distinct_rules_and_never_capture_invalid_or_blank(){
+  let mut history=QueryHistory::default();
+  let blank=Palette::new();assert!(blank.successful_query(INDEX[0]).is_none());
+  let mut invalid=typed(b"12345678901234567");assert!(invalid.rejected());
+  assert!(invalid.successful_query(INDEX[0]).is_none());
+  invalid.recall_query(blank.snapshot());assert!(!invalid.rejected());
+  let mut p=typed(b"CONSOLE");let command=p.single().unwrap();
+  assert!(p.successful_query(INDEX[0]).is_none());p.place_cursor(2);
+  let first=p.successful_query(command).unwrap();assert_eq!(first.cursor,first.len);
+  history.remember(first);history.remember(first);assert!(history.item(1).is_none());
+  p.refine(Refine::Sort);let second=p.successful_query(command).unwrap();history.remember(second);
+  assert_eq!(history.item(0),Some(second));assert_eq!(history.item(1),Some(first));
+  for q in [b"HELP".as_slice(),b"JOURNAL",b"WORK AREA USAGE"]{
+   let p=typed(q);history.remember(p.successful_query(p.single().unwrap()).unwrap());
+  }
+  assert_eq!(history.items.iter().flatten().count(),4);assert!(!history.items.contains(&Some(first)));
+  assert_eq!(history.item(0).unwrap().query(),b"WORK AREA USAGE");history.clear();assert!(history.item(0).is_none());
+ }
+ #[test]
+ fn recall_recomputes_exact_results_preserving_review_preference_and_no_route(){
+  let mut source=typed(b"OPEN");source.refine(Refine::Scope);source.refine(Refine::Sort);
+  let saved=source.successful_query(source.item(0).unwrap()).unwrap();
+  let mut dest=typed(b"CONSOLE");dest.toggle_review();
+  assert_eq!(dest.select(dest.single().unwrap()),None);assert!(dest.preview().is_some());
+  dest.recall_query(saved);assert!(dest.preview().is_none()&&dest.review_mode());
+  assert_eq!(dest.snapshot(),saved);assert_eq!(dest.count(),source.count());
+  for i in 0..dest.count(){assert_eq!(dest.ranked_at(i),source.ranked_at(i));}
+  assert!(!dest.enabled(Refine::UndoClear));assert!(!dest.enabled(Refine::RecoverRules));
+  for scope in 0..3{for matching in 0..3{for sort in 0..3{for aliases in [true,false]{
+   let mut snap=saved;snap.scope=scope;snap.matching=matching;snap.sort=sort;snap.aliases=aliases;
+   let (label,n)=snap.summary();assert!(n<=label.len());assert!(label[..n].iter().all(|b|b.is_ascii_graphic()||*b==b' '));
+  }}}}
+ }
+}
+
+#[cfg(all(test,not(feature="slint-about")))]
 mod packed_rank_contract {
  use super::*;
  fn reference(query:&[u8],scope:u8,matching:u8,sort:u8,aliases:bool)->Vec<Command>{
