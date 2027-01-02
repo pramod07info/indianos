@@ -1542,7 +1542,11 @@ fn recent_remove_confirm_restore_and_expire_never_reorder_queries_or_clients(){
   assert!(m.command_preview().is_none());assert!(m.recent_open());
   assert_eq!(m.command_palette().unwrap().query(),b"HELP");assert_eq!(m.command_palette().unwrap().page_status(),page);
   assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);assert!(!m.open_notes);
-  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  m.control(&[b'K',0x10]).unwrap();
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::QueryOpen));
+  m.control(&[b'K',0x10]).unwrap();
+  assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::RecentRestore));
+  m.control(b"K\n").unwrap();
   assert_eq!(m.recent_commands,recent);assert!(m.recent_removal.is_none());
   // A pending request is discarded on input loss, not converted to a removal.
   click(&mut m,100,height-178);click(&mut m,250,height-57);m.control(b"Q\0").unwrap();
