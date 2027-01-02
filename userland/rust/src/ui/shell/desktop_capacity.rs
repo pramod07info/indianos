@@ -1068,6 +1068,10 @@ mod tests{
     verify(&mut m,&[(42,231,300,b"1025"),(138,208,204,b"1048576"),(138,185,204,b"1"),(42,139,300,b"TOT 1048576")]);
     click(&mut m,317,height-278);assert_eq!(m.launcher_focus,Some(0));assert!(m.capacity.block_fit_review);
     verify(&mut m,&[(42,254,300,b"REVERSE LIMIT"),(42,231,300,b"2000"),(42,208,300,b"FORWARD PADDED"),(42,185,300,b"1048576"),(42,162,300,b"PADDED SHORTFALL"),(42,139,300,b"1046576")]);
+    let fit=m.capacity;click(&mut m,270,height-62);assert_eq!(m.launcher_focus,Some(0));assert!(m.capacity.block_limit_review);
+    verify(&mut m,&[(42,254,300,b"REQUIRED BLOCKS"),(42,231,300,b"1"),(42,208,300,b"LIMIT WHOLE BLOCKS"),(42,185,300,b"0"),(42,162,300,b"LIMIT REM BYTES"),(42,139,300,b"2000")]);
+    m.control(b"U9").unwrap();m.control(b"Us").unwrap();m.control(b"K\n").unwrap();
+    assert_eq!(m.capacity,fit);assert_eq!(m.launcher_focus,Some(1));
     click(&mut m,100,height-62);assert_eq!(m.launcher_focus,Some(6));
     let custom=m.capacity;click(&mut m,100,height-62);
     verify(&mut m,&[(42,254,300,b"PRESET BLOCK BYTES"),(42,208,96,b"512"),(138,208,204,b"3")]);
