@@ -249,10 +249,12 @@ fn main(){
         click(&mut m,475,h-72);click(&mut m,475,h-72);
         capture(&mut m,out,"placement-preview-empty");
         click(&mut m,475,h-295);capture(&mut m,out,"placement-map-empty");
+        click(&mut m,480,h-295);capture(&mut m,out,"placement-map-empty-free");click(&mut m,480,h-295);
         click(&mut m,470,h-72);click(&mut m,350,h-295);
         capture(&mut m,out,"placement-preview-center");
         click(&mut m,475,h-181);capture(&mut m,out,"placement-preview-selected");
         click(&mut m,475,h-295);capture(&mut m,out,"placement-map-selected");
+        click(&mut m,480,h-295);capture(&mut m,out,"placement-map-selected-free");click(&mut m,480,h-295);
         click(&mut m,470,h-72);capture(&mut m,out,"placement-preview-return");
         click(&mut m,272,h-218);capture(&mut m,out,"placement-preview-canceled");
 
@@ -262,6 +264,7 @@ fn main(){
         capture(&mut m,out,"layout-review");
         click(&mut m,475,h-295);
         capture(&mut m,out,"empty-saved-map");
+        click(&mut m,480,h-295);capture(&mut m,out,"empty-saved-map-free");click(&mut m,480,h-295);
         click(&mut m,470,h-72);
         capture(&mut m,out,"layout-review-return");
 
