@@ -737,6 +737,12 @@ mod tests {
             let [a,b]=200u16.to_le_bytes();let [c,d]=(height-94).to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
             assert!(m.settings==Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)));
             assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
+            m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+            assert!(m.organizer.page==Some(super::super::OrganizerPage::Home));
+            let [a,b]=500u16.to_le_bytes();let [c,d]=(height-180).to_le_bytes();
+            for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)));
+            assert_eq!(m.launcher_focus,Some(1));assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
         }
     }
     #[test]
