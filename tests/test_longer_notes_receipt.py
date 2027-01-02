@@ -17,6 +17,15 @@ finally:
 
 
 class LongerNotesReceiptTests(unittest.TestCase):
+    def test_large_word_preview_uses_literal_separator_not_soft_wrap(self):
+        import re
+        words = [(m.start(), m.end()) for m in re.finditer(rb"[^ \n]+", receipt.LARGER_NOTE_BODY)]
+        self.assertEqual(words, [(0,20),(21,255)])
+        self.assertEqual(receipt.LARGER_NOTE_BODY[20:21], b"\n")
+        prior = receipt.LARGE_PIXELS["larger-document-cold-2-goto-previous-word-preview.ppm"]
+        self.assertEqual(prior, (("BYTE 021 H HOME E END",-38,False),
+            ("ROW 002 COL 01 B/W",-19,False),("GO BYTE 256/256",-58,False)))
+
     def fixture(self,folder,larger=False):
         revision="a"*40
         size=(640,480)

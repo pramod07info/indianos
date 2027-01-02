@@ -12964,8 +12964,10 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     verify_text_pixels(shot("goto-word-controls"),"terminal","TYPE BYTE B/W WORD",(0,-19))
                     acknowledged_key(session,"b")
                     back_word=shot("goto-previous-word-preview")
-                    verify_text_pixels(back_word,"terminal","BYTE 241 H HOME E END",(0,-38))
-                    verify_text_pixels(back_word,"terminal","ROW 013 COL 01 B/W",(0,-19))
+                    # The wrapped tail is one word: the literal LF at byte 20,
+                    # not a soft row boundary, separates it from the first token.
+                    verify_text_pixels(back_word,"terminal","BYTE 021 H HOME E END",(0,-38))
+                    verify_text_pixels(back_word,"terminal","ROW 002 COL 01 B/W",(0,-19))
                     verify_text_pixels(back_word,"terminal","GO BYTE 256/256",(0,-58))
                     center=(viewport[0]//2,viewport[1]//2)
                     px,py,_=text_field_bounds(back_word,"terminal")
