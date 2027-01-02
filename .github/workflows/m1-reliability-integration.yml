@@ -213,7 +213,7 @@ jobs:
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_notes_page_contract.rs -o build/native-notes-page-lto 2>&1 | tee build/normal-desktop-logs/notes-page-lto-build.log
           build/native-notes-page-baseline > build/native-notes-page-baseline.bin
           build/native-notes-page-lto > build/native-notes-page-lto.bin
-          python3 tools/verify_native_notes_pages.py build/native-notes-page-baseline.bin build/native-notes-page-lto.bin --expected-records 958 | tee build/normal-desktop-logs/notes-page-contract.json
+          python3 tools/verify_native_notes_pages.py build/native-notes-page-baseline.bin build/native-notes-page-lto.bin --expected-records 968 | tee build/normal-desktop-logs/notes-page-contract.json
           python3 -m unittest discover -s tests -p 'test_native_notes_pages.py' -v 2>&1 | tee build/normal-desktop-logs/notes-page-contract-tests.log
           cargo test --locked --offline --manifest-path tools/rust/Cargo.toml --features desktop-volume,desktop-fixture --bin indianos-desktop-volume --test desktop_volume_cli 2>&1 | tee build/normal-desktop-logs/volume-tool.log
       - name: Explicitly provision new disposable GPT media with the actual filesystem
