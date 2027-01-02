@@ -156,7 +156,10 @@ retaining each frame hash.
 A paired host-only Rust 1.96.0 comparison, seven alternating pairs with
 120 frames per sample across the same 14 viewport/scenario combinations,
 measured the aggregate of case medians 12.30% lower with `z`. Individual
-case median changes ranged from -20.78% to -0.44%. Timings are noisy and
+case median changes ranged from -20.78% to -0.44%. An independent paired
+Rust 1.101.0 run of the same source and scenarios measured
+17.25% lower aggregate case median time, with individual
+changes from -27.10% to -5.63%. Timings are noisy and
 do not include guest IPC, physical input or hardware; they do not establish
 a QEMU or production OS speedup. Retain the raw paired JSON, exact
 binary identities and 500 frame hashes. Use the existing paired runner,
@@ -171,6 +174,11 @@ python3 tools/verify_native_shell_frame_profiles.py \
 
 The measured checkpoint contained 250 scenarios per viewport; the later
 field-extraction journey adds eight, so current CI requires 258 each.
+After that feature was added, all 16 native compositor configurations
+(normal, FPU, lock, two storage-writer variants, G7, Slint input and timer
+fixtures on both compilers) still passed at 120/128 or 121/128 pages,
+zero unresolved imports. The expanded 516 host frames again match
+byte-for-byte on both compilers under baseline -O and native z/LTO.
 The exact production-size host profile now runs before the expensive
 guest journey and must agree with the existing baseline frame receipt.
 A missing, extra, truncated or changed frame fails early. This is
