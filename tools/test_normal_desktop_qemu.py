@@ -7143,7 +7143,7 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
     click(utility_park,(100,height-62))
     def check_blocks(frame, mode):
         verify_text_pixels(frame,"capacity-block-title","BLOCK COMPARE")
-        verify_text_pixels(frame,"capacity-block-compare-heading","BLOCK SIZE / BYTES")
+        verify_text_pixels(frame,"capacity-block-compare-heading","PRESET BLOCK BYTES")
         verify_text_pixels(frame,"capacity-block-compare-mode",mode)
         for index,size in enumerate(blocks):
             count=(planned_bytes+size-1)//size

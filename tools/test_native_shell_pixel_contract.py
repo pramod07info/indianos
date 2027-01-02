@@ -482,7 +482,7 @@ def verify(output: Path, width: int, height: int) -> None:
     for name,mode in (("count","NEEDED BLOCKS"),("padding","PADDING BYTES"),("total","TOTAL BYTES")):
         f=frame("capacity-block-compare-"+name)
         verify_text_pixels(f,"capacity-block-title","BLOCK COMPARE")
-        verify_text_pixels(f,"capacity-block-compare-heading","BLOCK SIZE / BYTES")
+        verify_text_pixels(f,"capacity-block-compare-heading","PRESET BLOCK BYTES")
         verify_text_pixels(f,"capacity-block-compare-mode",mode)
         for i,size in enumerate(sizes):
             count=(exact_input+size-1)//size
