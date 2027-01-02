@@ -781,6 +781,36 @@ mod tests{
         assert_eq!(e.key(b'y'),Action::Paint);assert_eq!(e.bytes(),&body);assert_eq!(e.phase(),Phase::Editing);
     }
     #[test]
+    fn selected_range_paste_replaces_exact_bytes_and_undo_preserves_original(){
+        let mut e=LargeEditor::open_large(name(),false,b"alpha\nbeta  ").unwrap();
+        e.key(UP);e.key(b's');for _ in 0..5{e.key(b'r');}e.key(b'c');
+        assert_eq!(e.clipboard.bytes(),b"alpha");
+        e.key(b's');for _ in 0..7{e.key(b'r');}
+        assert_eq!(e.fields()[0],b"SEL 005-012 C COPY ALL");
+        assert_eq!(e.fields()[3],b"L R UP DN XCUT PST TAB");
+        assert!(!e.pointer_cell(3,14));assert!(!e.pointer_cell(3,18));
+        assert!(e.pointer_cell(3,16));assert_eq!(e.bytes(),b"alphaalpha");
+        assert_eq!(e.clipboard.bytes(),b"alpha");assert_eq!(e.fields()[3],b"RANGE PASTED LOCAL");
+        assert_eq!(e.selection_masks(),[0;3]);assert_eq!(e.key(b'u'),Action::Paint);
+        assert_eq!(e.bytes(),b"alpha\nbeta  ");assert_eq!(e.key(b'y'),Action::Paint);
+        assert_eq!(e.bytes(),b"alphaalpha");assert_eq!(e.phase(),Phase::Editing);
+    }
+    #[test]
+    fn selected_range_paste_rejects_missing_empty_and_overflow_without_any_mutation(){
+        let body=[b'Q';256];let mut e=LargeEditor::open_large(name(),false,&body).unwrap();
+        e.key(UP);e.key(b's');e.key(b'r');assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.fields()[3],b"PASTE UNAVAILABLE");assert_eq!(e.bytes(),&body);
+        assert_eq!(e.selection.unwrap().range(256),Some((0,1)));
+        e.key(b'a');e.key(b'c');assert_eq!(e.clipboard.bytes(),&body);
+        e.key(b's');assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.fields()[3],b"PASTE UNAVAILABLE");assert_eq!(e.bytes(),&body);
+        e.key(b'l');assert_eq!(e.key(b'p'),Action::Paint);
+        assert_eq!(e.fields()[3],b"PASTE UNAVAILABLE");assert_eq!(e.bytes(),&body);
+        assert_eq!(e.selection.unwrap().range(256),Some((255,256)));
+        assert_eq!(e.clipboard.bytes(),&body);assert_eq!(e.phase(),Phase::Editing);
+        e.key(b'\t');e.key(b'u');assert_eq!(e.fields()[3],b"NO EDIT TO UNDO");
+    }
+    #[test]
     fn full_large_editor_page_count_and_pointer_navigation_remain_exact(){
         use super::super::{fragmented_receipt::Outcome,large_request::{Request as LargeRequest,Reply}};
         let mut e=LargeEditor::open_large(name(),true,b"").unwrap();
