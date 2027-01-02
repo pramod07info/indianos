@@ -208,6 +208,7 @@ pub struct Browser {
     view_swap_undo: Option<u8>,
     jump_input: [u8; 2],
     jump_len: usize,
+    jump_rejected: bool,
     listing_baseline: Option<[Option<Entry>; CAPACITY]>,
 }
 
@@ -220,7 +221,7 @@ impl Browser {
             shortlist: [None; SHORTLIST_LIMIT], shortlist_cursor: 0, removed_shortlist: None, priority_undo: None, shortlist_snapshot_undo: None,
             views: [None; VIEW_SLOTS], view_cursor: 0, view_labels: [ViewLabel::empty(); VIEW_SLOTS],
             previous_listing: None, previous_preset: None, view_swap_undo: None,
-            jump_input: [0; 2], jump_len: 0, listing_baseline: None,
+            jump_input: [0; 2], jump_len: 0, jump_rejected:false, listing_baseline: None,
         }
     }
 
@@ -686,16 +687,21 @@ impl Browser {
         counts
     }
 
-    pub fn clear_result_jump(&mut self) { self.jump_len = 0; }
+    pub fn clear_result_jump(&mut self){self.jump_len=0;self.jump_rejected=false;}
+
+    pub fn result_jump_rejected(&self)->bool{self.jump_rejected}
 
     pub fn result_jump_input(&self) -> &[u8] { &self.jump_input[..self.jump_len] }
 
     pub fn edit_result_jump(&mut self, key: u8) -> bool {
         match key {
-            8 | 127 => self.jump_len = self.jump_len.saturating_sub(1),
-            b'0'..=b'9' if self.jump_len < self.jump_input.len() => {
-                self.jump_input[self.jump_len] = key;
-                self.jump_len += 1;
+            8|127=>{
+                if self.jump_rejected{self.jump_rejected=false;}
+                else{self.jump_len=self.jump_len.saturating_sub(1);}
+            }
+            b'0'..=b'9' if !self.jump_rejected=>{
+                if self.jump_len==self.jump_input.len(){self.jump_rejected=true;}
+                else{self.jump_input[self.jump_len]=key;self.jump_len+=1;}
             }
             _ => return false,
         }
@@ -703,6 +709,7 @@ impl Browser {
     }
 
     pub fn select_result_jump(&mut self) -> Result<(), &'static [u8]> {
+        if self.jump_rejected{return Err(b"MAX TWO DIGITS");}
         let digits = self.result_jump_input();
         if digits.is_empty() { return Err(b"TYPE A ROW NUMBER"); }
         let rank = digits.iter().fold(0, |rank, &digit| rank * 10 + usize::from(digit - b'0'));

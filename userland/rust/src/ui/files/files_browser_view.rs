@@ -290,10 +290,10 @@ pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[
         rows[1].number(browser.stats().1);
         rows[2].push(b"ROW ");
         rows[2].push(browser.result_jump_input());
-        rows[3].push(b"ACTIVE SORT AND FILTER");
+        rows[3].push(if browser.result_jump_rejected(){b"MAX 2 USE BACKSPACE"}else{b"ACTIVE SORT AND FILTER"});
     }
     rows[5].push(feedback);
-    rows[6].push(b"ENTER JUMP TAB BACK");
+    rows[6].push(if browser.result_jump_rejected(){b"BS RECOVER TAB BACK"}else{b"ENTER JUMP TAB BACK"});
     rows
 }
 

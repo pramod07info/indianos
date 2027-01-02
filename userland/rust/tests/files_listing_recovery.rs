@@ -158,9 +158,12 @@ fn jump_to_result_uses_current_rank_and_invalid_input_does_not_move_selection() 
     assert_eq!(b.select_result_jump(), Err(b"TYPE A ROW NUMBER".as_slice()));
     assert!(b.edit_result_jump(b'9'));
     assert!(b.edit_result_jump(b'9'));
-    assert!(!b.edit_result_jump(b'2'));
-    assert_eq!(b.select_result_jump(), Err(b"ROW OUT OF RANGE".as_slice()));
+    assert!(b.edit_result_jump(b'2'));assert!(b.result_jump_rejected());
+    assert_eq!(b.select_result_jump(), Err(b"MAX TWO DIGITS".as_slice()));
     assert_eq!(b.selected().unwrap().name.as_bytes(), b"alpha");
+    assert!(b.edit_result_jump(8));assert!(!b.result_jump_rejected());
+    assert_eq!(b.result_jump_input(),b"99");
+    assert_eq!(b.select_result_jump(), Err(b"ROW OUT OF RANGE".as_slice()));
     assert!(b.edit_result_jump(8));
     assert_eq!(b.result_jump_input(), b"9");
     b.clear_result_jump();
