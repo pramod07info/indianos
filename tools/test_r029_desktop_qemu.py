@@ -158,13 +158,22 @@ class QemuSession:
             raise AssertionError(f"HMP {cmd}: {result}")
         return result
     def shot(self,path:pathlib.Path)->tuple[int,int,bytes]:
-        self.hmp(f"screendump {path}")
+        # A reused scenario filename must not satisfy a new screendump.
+        # Require a fresh sibling, validate the complete P6 payload, then
+        # atomically install it. Keep prior evidence and any malformed new
+        # sample when QEMU fails rather than certifying an old screenshot.
+        pending=path.with_name(f".{path.stem}.pending{path.suffix}")
+        if os.path.lexists(pending):
+            raise AssertionError("stale pending framebuffer capture "+str(pending))
+        self.hmp(f"screendump {pending}")
         deadline=time.monotonic()+5
-        while not path.exists():
+        while not pending.exists():
             if time.monotonic()>deadline:
                 raise AssertionError("QEMU did not create framebuffer screenshot "+str(path))
             self.drain_serial(0.1)
-        return parse_ppm(path)
+        image=parse_ppm(pending)
+        os.replace(pending,path)
+        return image
     def serial(self,bytes_:bytes)->None:
         if self.proc.stdin is None:raise AssertionError("COM1 stdin missing")
         self.proc.stdin.write(bytes_)
