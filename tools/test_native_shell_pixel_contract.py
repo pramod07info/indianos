@@ -495,6 +495,12 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(fit,"capacity-block-title","BLOCK FIT")
     for i,label in enumerate(("REVERSE LIMIT","2000000000","FORWARD PADDED",str(padded),"PADDED SHORTFALL",str(padded-exact_input))):
         verify_text_pixels(fit,"capacity-block-fit-fields",label,(0,23*i))
+    limit=frame("capacity-block-limit-entered")
+    verify_text_pixels(limit,"capacity-block-title","BLOCK LIMIT")
+    whole,rem=divmod(exact_input,65536)
+    for i,label in enumerate(("REQUIRED BLOCKS",str((required+65535)//65536),"LIMIT WHOLE BLOCKS",str(whole),"LIMIT REM BYTES",str(rem))):
+        verify_text_pixels(limit,"capacity-block-limit-fields",label,(0,23*i))
+    verify_text_pixels(frame("capacity-block-limit-back"),"capacity-block-fit-fields","PADDED SHORTFALL",(0,92))
     verify_text_pixels(frame("capacity-block-fit-back"),"capacity-block-scale","65536")
     for name,value,status in (("seeded","65536","UNCHANGED"),("rejected","104857","DEL OR CLR"),
                               ("recovered","1048576","READY"),("zero","0","ZERO INVALID")):

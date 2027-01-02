@@ -431,6 +431,8 @@ fn main(){
         click(&mut m,230,h-62);capture(&mut m,out,"capacity-block-compare-total");
         click(&mut m,310,h-62);capture(&mut m,out,"capacity-block-compare-back");
         click(&mut m,317,h-278);capture(&mut m,out,"capacity-block-fit-shortfall");
+        click(&mut m,270,h-62);capture(&mut m,out,"capacity-block-limit-entered");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-block-limit-back");
         click(&mut m,100,h-62);capture(&mut m,out,"capacity-block-fit-back");
         click(&mut m,200,h-62);capture(&mut m,out,"capacity-custom-block-seeded");
         key(&mut m,b'\n');capture(&mut m,out,"capacity-custom-block-initial-cancel");
