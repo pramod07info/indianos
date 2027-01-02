@@ -545,6 +545,18 @@ fn main(){
         capture(&mut style,out,"style-large-horizon");
         click(&mut style,245,h-194);click(&mut style,100,h-90);
         capture(&mut style,out,"style-large-return");
+        click(&mut style,245,h-64);
+        click(&mut style,245,h-157);click(&mut style,100,h-157);
+        capture(&mut style,out,"gallery-large-focus");
+        click(&mut style,100,h-130);capture(&mut style,out,"gallery-large-live");
+        click(&mut style,100,h-130);click(&mut style,100,h-102);
+        capture(&mut style,out,"gallery-large-return");
+        click(&mut style,100,h-64);capture(&mut style,out,"recipe-large-empty");
+        click(&mut style,100,h-142);click(&mut style,245,h-168);click(&mut style,245,h-142);
+        capture(&mut style,out,"recipe-large-draft");
+        click(&mut style,100,h-116);capture(&mut style,out,"recipe-large-preview");
+        click(&mut style,245,h-116);capture(&mut style,out,"recipe-large-stop");
+        click(&mut style,100,h-194);
         click(&mut style,100,h-90);key(&mut style,b'a');capture(&mut style,out,"style-large-canceled");
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);

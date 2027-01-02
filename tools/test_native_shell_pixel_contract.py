@@ -10,7 +10,7 @@ import tempfile
 import sys
 
 from test_normal_desktop_qemu import (
-    verify_switcher_hover, verify_wallpaper_profile, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
+    verify_switcher_hover, verify_wallpaper_profile, verify_large_theme_gallery, verify_layout_review_header, verify_map_free, verify_recipe_comparison_swatches, verify_drag_lock_pin,
     verify_text_pixels, verify_hindi_title, verify_hindi_switcher, verify_capacity_decimal, verify_utility_family_large, verify_large_capacity_primary, verify_large_converter_primary, verify_calculator_large, verify_calculator_large_history, verify_calculator_large_memory, verify_large_window_switcher, verify_switcher_cancel_button, verify_large_session, verify_status_pointer_edges, verify_converter_bit_review, verify_converter_duration_review, verify_converter_radix_review, verify_display_preset, verify_large_layout_fields, verify_large_display_fields, verify_large_native_fields,
 )
 from test_r029_desktop_qemu import parse_ppm, color_at
@@ -220,6 +220,19 @@ def verify(output: Path, width: int, height: int) -> None:
         (205,254,145,"WALLPAPER"),(65,231,120,"AMBER"),(205,231,100,"GRADIENT"),(310,231,42,"1/5")))
     for name in ("style-large-horizon","style-large-return"):
         verify_large_native_fields(frame(name),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    verify_large_theme_gallery(frame("gallery-large-focus"),False)
+    verify_large_theme_gallery(frame("gallery-large-live"),True)
+    verify_large_native_fields(frame("gallery-large-return"),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    verify_large_native_fields(frame("recipe-large-empty"),((42,254,145,"SLOT A"),(205,254,145,"SLOT B"),(42,231,100,"EMPTY"),(205,231,100,"EMPTY")))
+    for name in ("recipe-large-draft","recipe-large-preview","recipe-large-stop"):
+        # Slot A holds the actual light/amber state; Slot B holds the dark
+        # Focus candidate and the original private mint/Horizon draft.
+        f=frame(name)
+        ink=bytes((236,246,255)) if name=="recipe-large-preview" else bytes((38,53,80))
+        verify_large_native_fields(f,((42,231,100,"LIGHT"),(205,231,100,"DARK")),ink)
+        for x,rgb in ((152,(247,159,60)),(315,(105,215,193))):
+            if color_at(f,x,height-220)!=bytes(rgb):
+                raise AssertionError("Enlarged recipe slot changed its private accent token")
     verify_wallpaper_profile(frame("style-large-canceled"),"GRADIENT",style_ui=False)
 
     verify_text_pixels(frame("tour-start"),"help-tour-progress","1/13 0 READ")
