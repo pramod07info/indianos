@@ -665,7 +665,8 @@ mod tests{
                 assert_eq!(e.key(b'g'),Action::Paint);
                 for &b in format!("{target:03}").as_bytes(){assert_eq!(e.key(b),Action::Paint);}
                 let (row,col)=expected(text,target);
-                assert_eq!(e.fields()[2],format!("ROW {row:03} COL {col:02}").as_bytes());
+                let suffix=if e.display_large{" B/W"}else{""};
+                assert_eq!(e.fields()[2],format!("ROW {row:03} COL {col:02}{suffix}").as_bytes());
                 assert_eq!(e.flow.draft().cursor(),previous);
                 assert_eq!(e.bytes(),text);
                 assert_eq!(e.key(b'\n'),Action::Paint);
@@ -680,6 +681,27 @@ mod tests{
             verify(LargeEditor::open_large(name(),true,text).unwrap(),text);
         }
         verify(LargeEditor::open_large(name(),true,b"").unwrap(),b"");
+    }
+    #[test]
+    fn native_word_preview_keyboard_and_pointer_keep_exact_cursor_until_enter(){
+        let text=b"alpha  beta\n gamma  ";
+        let mut e=LargeEditor::open_large(name(),false,text).unwrap();
+        e.key(UP);e.key(b'g');assert_eq!(e.fields()[2],b"TYPE BYTE B/W WORD");
+        assert!(!e.pointer_cell(2,11));assert!(e.pointer_cell(2,12)); // next word
+        assert_eq!(e.fields()[1],b"BYTE 007 H HOME E END");
+        assert_eq!(e.flow.draft().cursor(),0);assert_eq!(e.bytes(),text);
+        assert!(e.pointer_cell(2,17));assert_eq!(e.fields()[1],b"BYTE 013 H HOME E END");
+        assert!(e.pointer_cell(2,15));assert_eq!(e.fields()[1],b"BYTE 007 H HOME E END");
+        e.key(b'W');assert_eq!(e.fields()[1],b"BYTE 013 H HOME E END");
+        e.key(b'\t');assert_eq!(e.flow.draft().cursor(),0);assert_eq!(e.bytes(),text);
+        e.key(b'g');for b in b"999"{e.key(*b);}
+        assert!(!e.pointer_cell(2,17));e.key(b'b');assert_eq!(e.fields()[1],b"BYTE 999 H HOME E END");
+        e.key(b'h');e.key(b'w');e.key(b'\n');assert_eq!(e.flow.draft().cursor(),7);
+        assert_eq!(e.bytes(),text);assert_eq!(e.phase(),Phase::Editing);
+        let mut compact=LargeEditor::open_compatible(name(),false,text).unwrap();
+        compact.key(UP);compact.key(b'g');assert_eq!(compact.fields()[2],b"TYPE BYTE OFFSET");
+        compact.key(b'w');assert_eq!(compact.fields()[1],b"BYTE --- H HOME E END");
+        assert!(!compact.pointer_cell(2,12));
     }
     #[test]
     fn native_larger_find_is_readonly_until_explicit_match_selection(){
