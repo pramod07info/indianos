@@ -526,9 +526,9 @@ impl Browser {
     /// Forecast matches and focus from the current validated snapshot only.
     pub fn preview_view(&self) -> Option<(usize, Option<Entry>, bool)> {
         let view = self.views[self.view_cursor]?;
-        let (ordered, count) = self.rank_view(&view, true);
-        let retained = view.selected.is_some() && ordered[..count].contains(&view.selected);
-        Some((count, if retained { view.selected } else { ordered[0] }, retained))
+        let (ranked,count)=self.rank_ids(&view,true);
+        let retained=view.selected.is_some_and(|selected|self.entries.contains(&Some(selected))&&!view_blocks(&view,&selected,true).any());
+        Some((count,if retained{view.selected}else{self.entry_for_id(ranked[0])},retained))
     }
 
     pub fn view_label(&self, slot: usize) -> ViewLabel { self.view_labels[slot] }
@@ -673,9 +673,9 @@ impl Browser {
         let digits = self.result_jump_input();
         if digits.is_empty() { return Err(b"TYPE A ROW NUMBER"); }
         let rank = digits.iter().fold(0, |rank, &digit| rank * 10 + usize::from(digit - b'0'));
-        let (ordered, count) = self.ordered_matches();
-        if rank == 0 || rank > count { return Err(b"ROW OUT OF RANGE"); }
-        self.selected = ordered[rank - 1];
+        let (ranked,count)=self.rank_ids(&self.current_view(),true);
+        if rank==0||rank>count{return Err(b"ROW OUT OF RANGE");}
+        self.selected=self.entry_for_id(ranked[rank-1]);
         Ok(())
     }
 
