@@ -1680,3 +1680,28 @@ fn consolidated_drag_page_enlarged_labels_are_complete_and_disjoint_at_both_size
   }
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn native_released_hover_matches_full_transaction_for_edges_tiling_minimize_and_focus(){
+ for (w,h) in [(640,480),(1280,800)]{
+  let mut a=Manager::new(&fixture(w,h).wire()).unwrap();let mut b=a.clone();
+  let requests:[&[u8];8]=[b"K2",b"Km",b"Kr",b"K1",b"Ka",b"Kg",b"Ka",b"K2"];
+  for preceding in requests{
+   assert_eq!(a.control(preceding),b.control_transaction(preceding));
+   for (x,y,mask) in [(0,0,0),(w-1,h-1,0),(45,75,0),(45,75,0),(w,h-1,0),(w-1,h,0),(w/2,h/2,4),(w/2,h/2,2)]{
+    let [xl,xh]=x.to_le_bytes();let [yl,yh]=y.to_le_bytes();let packet=[b'M',xl,xh,yl,yh,mask];
+    assert_eq!(a.control(&packet),b.control_transaction(&packet));
+    assert_eq!(a.wire(),b.wire());assert_eq!(a.acknowledgement_mode(),b.acknowledgement_mode());
+    assert_eq!(a.drag,b.drag);assert_eq!(a.down,b.down);assert_eq!(a.recovery_release,b.recovery_release);
+    assert_eq!(a.client_action,b.client_action);assert_eq!(a.open_notes,b.open_notes);
+    for row in [0,48,75,y.min(h-1),h-34,h-1]{
+     let mut actual=vec![0;w as usize];let mut reference=actual.clone();
+     a.render_row(row,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     b.render_row(row,&mut reference,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+     assert_eq!(actual,reference,"{w}x{h} row {row}: {packet:?}");
+    }
+   }
+  }
+ }
+}
