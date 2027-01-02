@@ -635,6 +635,11 @@ enum LauncherAction{Focus(u8),
  #[cfg(not(feature="slint-about"))] RecentRestoreReview,
  #[cfg(not(feature="slint-about"))] RecentRestoreCancel,
  #[cfg(not(feature="slint-about"))] RecentForget,
+ #[cfg(not(feature="slint-about"))] QueryOpen,
+ #[cfg(not(feature="slint-about"))] QueryBack,
+ #[cfg(not(feature="slint-about"))] QuerySlot(usize),
+ #[cfg(not(feature="slint-about"))] QueryClear,
+ #[cfg(not(feature="slint-about"))] QueryUndo,
  #[cfg(not(feature="slint-about"))] FavoriteOpen,
  #[cfg(not(feature="slint-about"))] FavoriteBack,
  #[cfg(not(feature="slint-about"))] FavoriteSlot(usize),
@@ -1019,6 +1024,22 @@ const COMMAND_RECENT_VIEW:&[LauncherChoice]=&[
  ((195,286,153,26),LauncherAction::FavoriteOpen,b"FAVORITES",b""),
  ((32,68,153,24),LauncherAction::RecentRestoreReview,b"REVIEW ITEM",b""),
  ((195,68,153,24),LauncherAction::RecentRestore,b"UNDO REMOVE",b""),
+ ((32,286,153,26),LauncherAction::QueryOpen,b"QUERIES",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const QUERY_HISTORY_VIEW:&[LauncherChoice]=&[
+ ((32,222,316,28),LauncherAction::QuerySlot(0),b"",b""),
+ ((32,190,316,28),LauncherAction::QuerySlot(1),b"",b""),
+ ((32,158,316,28),LauncherAction::QuerySlot(2),b"",b""),
+ ((32,126,316,28),LauncherAction::QuerySlot(3),b"",b""),
+ ((32,92,316,24),LauncherAction::QueryBack,b"BACK TO RECENT",b""),
+ ((32,286,153,26),LauncherAction::QueryUndo,b"UNDO RECALL",b""),
+ ((195,286,153,26),LauncherAction::QueryClear,b"CLEAR LIST",b""),
+];
+#[cfg(not(feature="slint-about"))]
+const QUERY_CLEAR_VIEW:&[LauncherChoice]=&[
+ ((32,92,153,24),LauncherAction::QueryBack,b"CANCEL",b""),
+ ((195,92,153,24),LauncherAction::QueryClear,b"CLEAR",b""),
 ];
 #[cfg(not(feature="slint-about"))]
 const COMMAND_RECENT_RESTORE_VIEW:&[LauncherChoice]=&[
@@ -1072,6 +1093,9 @@ struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<Action
  #[cfg(not(feature="slint-about"))] edit_undone:bool,
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
+ #[cfg(not(feature="slint-about"))] query_open:bool,
+ #[cfg(not(feature="slint-about"))] query_clear:bool,
+ #[cfg(not(feature="slint-about"))] query_undo:Option<(ActionPalette,shell_action_index::QuerySnapshot)>,
  #[cfg(not(feature="slint-about"))] favorite_open:bool,
  #[cfg(not(feature="slint-about"))] favorite_clear:bool,
  #[cfg(not(feature="slint-about"))] favorite_order:bool,
@@ -1096,7 +1120,8 @@ impl AppSearch{
  fn key(&mut self,key:u8){
   if key==0{*self=Self::default();return;}
   #[cfg(not(feature="slint-about"))]
-  if self.recent_open||self.favorite_open||self.pin_review{return;}
+  if self.recent_open||self.query_open||self.favorite_open||self.pin_review{return;}
+  #[cfg(not(feature="slint-about"))] {self.query_undo=None;}
   if let Some(palette)=self.active_commands_mut(){palette.key(key);return;}
   #[cfg(feature="slint-about")]
   match key{
@@ -1152,7 +1177,7 @@ impl AppSearch{
  }
  #[cfg(not(feature="slint-about"))]
  fn place_query_cursor(&mut self,x:u16,y:u16,h:u16,large:bool)->bool{
-  if self.recent_open||self.favorite_open{return false;}
+  if self.recent_open||self.query_open||self.favorite_open{return false;}
   let command=self.active_commands().is_some();
   if self.active_commands().is_some_and(|p|p.preview().is_some()){return false;}
   // The text lane deliberately excludes the count/limit labels and all
@@ -1266,6 +1291,8 @@ pub struct Manager{
  #[cfg(not(feature="slint-about"))]
  recent_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
+ query_history:shell_action_index::QueryHistory,
+ #[cfg(not(feature="slint-about"))]
  favorite_commands:[Option<IndexedCommand>;4],
  #[cfg(not(feature="slint-about"))]
  favorite_undo:Option<[Option<IndexedCommand>;4]>,
@@ -1331,6 +1358,8 @@ impl Manager{
  hindi_title_preview:false,
    #[cfg(not(feature="slint-about"))]
    recent_commands:[None;4],
+   #[cfg(not(feature="slint-about"))]
+   query_history:shell_action_index::QueryHistory::default(),
    #[cfg(not(feature="slint-about"))]
    favorite_commands:[None;4],
    #[cfg(not(feature="slint-about"))]
@@ -1676,7 +1705,7 @@ impl Manager{
  }
  fn command_refinements_visible(&self)->bool{
   #[cfg(not(feature="slint-about"))]
-  if self.command_preview().is_some()||self.recent_open()||self.favorite_open(){return false;}
+  if self.command_preview().is_some()||self.recent_open()||self.query_open()||self.favorite_open(){return false;}
   self.command_palette().is_some()
  }
  #[cfg(not(feature="slint-about"))]
@@ -1684,12 +1713,22 @@ impl Manager{
  #[cfg(not(feature="slint-about"))]
  fn open_recent_commands(&mut self){
   if let Some(s)=&mut self.app_search{
-   if s.active_commands().is_some(){s.recent_open=true;s.favorite_open=false;s.favorite_clear=false;s.recent_clear=false;s.recent_remove=false;s.recent_restore_review=false;s.favorite_order=false;}
+   if s.active_commands().is_some(){s.recent_open=true;s.query_open=false;s.query_clear=false;s.favorite_open=false;s.favorite_clear=false;s.recent_clear=false;s.recent_remove=false;s.recent_restore_review=false;s.favorite_order=false;}
   }
   self.launcher_focus=None;
  }
  #[cfg(not(feature="slint-about"))]
  fn recent_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.recent_open)}
+ #[cfg(not(feature="slint-about"))]
+ fn query_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.query_open)}
+ #[cfg(not(feature="slint-about"))]
+ fn query_clear(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.query_clear)}
+ #[cfg(not(feature="slint-about"))]
+ fn query_can_undo(&self)->bool{
+  let Some(s)=&self.app_search else{return false;};
+  s.query_open&&!s.query_clear&&s.query_undo.as_ref().is_some_and(|(_,applied)|s.active_commands().is_some_and(|p|p.snapshot()==*applied))
+ }
+
  #[cfg(not(feature="slint-about"))]
  fn favorite_open(&self)->bool{self.app_search.as_ref().is_some_and(|s|s.favorite_open)}
  #[cfg(not(feature="slint-about"))]
@@ -1777,7 +1816,14 @@ impl Manager{
  }
  fn launch_indexed_command(&mut self,command:IndexedCommand){
   #[cfg(not(feature="slint-about"))]
-  self.remember_command(command);
+  {
+   if !self.recent_open()&&!self.favorite_open()&&!self.query_open(){
+    if let Some(query)=self.command_palette().and_then(|p|p.successful_query(command)){
+     self.query_history.remember(query);
+    }
+   }
+   self.remember_command(command);
+  }
   match command.target{
    CommandTarget::Files|CommandTarget::Terminal=>{
     let app=if command.target==CommandTarget::Files{1}else{2};
@@ -1918,6 +1964,8 @@ impl Manager{
   #[cfg(not(feature="slint-about"))]
   if self.favorite_open(){return if self.favorite_clear(){COMMAND_FAVORITE_CLEAR_VIEW}else{COMMAND_FAVORITE_VIEW};}
   #[cfg(not(feature="slint-about"))]
+  if self.query_open(){return if self.query_clear(){QUERY_CLEAR_VIEW}else{QUERY_HISTORY_VIEW};}
+  #[cfg(not(feature="slint-about"))]
   if self.recent_open(){return if self.recent_clear(){COMMAND_RECENT_CLEAR_VIEW}else if self.recent_restore_review(){COMMAND_RECENT_RESTORE_VIEW}else{COMMAND_RECENT_VIEW};}
   if self.command_palette().is_some(){COMMAND_VIEW}
   else if self.app_search.is_some(){SEARCH_VIEW}
@@ -1982,6 +2030,8 @@ impl Manager{
    #[cfg(not(feature="slint-about"))]
    (Some(search),LauncherAction::Notes)=>search.shows_notes(),
    #[cfg(not(feature="slint-about"))]
+   (_,LauncherAction::QuerySlot(slot))=>self.query_history.item(slot).is_some(),
+   #[cfg(not(feature="slint-about"))]
    (Some(search),LauncherAction::SearchViews)=>search.offer_view_search(),
    #[cfg(not(feature="slint-about"))]
    (Some(search),LauncherAction::SearchRecoverEdit)=>search.can_recover_edit(),
@@ -2023,6 +2073,12 @@ impl Manager{
    LauncherAction::Settings(SettingsPage::DisplayTools(display_tools::Page::UndoReview))=>self.display_tools.enabled(display_tools::Action::UndoReset),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentClear=>self.recent_commands[0].is_some()||self.recent_removal.is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QuerySlot(slot)=>self.query_open()&&!self.query_clear()&&self.query_history.item(slot).is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QueryClear=>self.query_open()&&self.query_history.item(0).is_some(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QueryUndo=>self.query_can_undo(),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteFirst=>self.command_preview().is_some_and(|c|self.favorite_commands[1..].contains(&Some(c))),
    #[cfg(not(feature="slint-about"))]
@@ -2105,7 +2161,7 @@ impl Manager{
  fn activate_only_search_match(&mut self){
   let Some(search)=&self.app_search else{return;};
   #[cfg(not(feature="slint-about"))]
-  if search.recent_open||search.favorite_open{return;}
+  if search.recent_open||search.query_open||search.favorite_open{return;}
   if let Some(palette)=search.active_commands(){
    if let Some(command)=palette.single(){self.choose_indexed_command(command);}
    return;
@@ -2215,6 +2271,7 @@ impl Manager{
    LauncherAction::SearchRecoverEdit=>{if let Some(search)=&mut self.app_search{search.recover_edit();}},
    SearchClear=>{
     if let Some(search)=&mut self.app_search{
+     #[cfg(not(feature="slint-about"))] {search.query_undo=None;}
      if let Some(palette)=search.active_commands_mut(){palette.key(0);}
      else{
       #[cfg(feature="slint-about")]
@@ -2268,6 +2325,49 @@ impl Manager{
    },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::RecentOpen=>self.open_recent_commands(),
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QueryOpen=>{
+    if let Some(s)=&mut self.app_search{
+     if s.recent_open&&!s.recent_clear{s.recent_open=false;s.query_open=true;s.query_clear=false;self.launcher_focus=None;}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QueryBack=>{
+    if let Some(s)=&mut self.app_search{
+     if s.query_clear{s.query_clear=false;self.launcher_focus=None;}
+     else if s.query_open{s.query_open=false;s.recent_open=true;self.launcher_focus=COMMAND_RECENT_VIEW.iter().position(|c|matches!(c.1,LauncherAction::QueryOpen));}
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QuerySlot(slot)=>{
+    if let Some(saved)=self.query_history.item(slot){
+     if let Some(s)=&mut self.app_search{
+      if s.query_open&&!s.query_clear{
+       if let Some(p)=s.active_commands_mut(){
+        let prior=p.clone();p.recall_query(saved);
+        s.query_undo=Some((prior,saved));s.query_open=false;self.launcher_focus=None;
+       }
+      }
+     }
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QueryUndo=>{
+    if self.query_can_undo(){
+     if let Some(s)=&mut self.app_search{
+      if let Some((prior,_))=s.query_undo.take(){s.commands=Some(prior);s.query_open=false;self.launcher_focus=None;}
+     }
+    }
+   },
+   #[cfg(not(feature="slint-about"))]
+   LauncherAction::QueryClear=>{
+    if let Some(s)=&mut self.app_search{
+     if s.query_open{
+      if s.query_clear{self.query_history.clear();s.query_undo=None;s.query_clear=false;}else{s.query_clear=true;}
+     }
+    }
+    self.launcher_focus=None;
+   },
    #[cfg(not(feature="slint-about"))]
    LauncherAction::FavoriteOpen=>{
     if let Some(s)=&mut self.app_search{
@@ -2428,6 +2528,7 @@ impl Manager{
     }
    },
    LauncherAction::CommandRefine(a)=>{
+    #[cfg(not(feature="slint-about"))] if let Some(s)=&mut self.app_search{s.query_undo=None;}
     if let Some(p)=self.app_search.as_mut().and_then(AppSearch::active_commands_mut){
      p.refine(a);
      self.launcher_focus=if p.enabled(a){Some(choice)}else{None};
@@ -3437,7 +3538,7 @@ impl Manager{
     // Newly admitted caret keys must not even disturb the focus of a
     // Review/Recent modal or the original append-only Slint pilot.
     #[cfg(not(feature="slint-about"))]
-    let allowed=(!next.command_pin_review()||*key==0)&&(!caret_key||(!next.recent_open()&&!next.favorite_open()&&next.command_preview().is_none()));
+    let allowed=(!next.query_open()||*key==0)&&(!next.command_pin_review()||*key==0)&&(!caret_key||(!next.recent_open()&&!next.favorite_open()&&next.command_preview().is_none()));
     #[cfg(feature="slint-about")]
     let allowed=!caret_key;
     if allowed {
@@ -4040,6 +4141,10 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     2 if self.command_preview().is_some()=>b"COMMAND REVIEW",
     #[cfg(not(feature="slint-about"))]
+    2 if self.query_clear()=>b"CLEAR QUERIES?",
+    #[cfg(not(feature="slint-about"))]
+    2 if self.query_open()=>b"RECENT QUERIES",
+    #[cfg(not(feature="slint-about"))]
     2 if self.recent_clear()=>b"CLEAR RECENT?",
     #[cfg(not(feature="slint-about"))]
     2 if self.recent_restore_review()=>b"REMOVED ROUTE",
@@ -4494,6 +4599,14 @@ impl Manager{
         dock_quick::fitted_label(&mut r,42,h-offset,306,label,large,ink);
        }
       }
+     }else if self.query_open(){
+      let large=self.access_tools.large_labels();
+      if self.query_clear(){
+       dock_quick::fitted_label(&mut r,42,h-249,306,b"FORGET QUERY LIST",large,ink);
+       dock_quick::fitted_label(&mut r,42,h-218,306,b"NO APP OR FILE CHANGES",large,ink);
+      }else if let Some(saved)=self.launcher_focus.and_then(|i|self.launcher_choices().get(i)).and_then(|c|if let LauncherAction::QuerySlot(slot)=c.1{self.query_history.item(slot)}else{None}){
+       let (label,n)=saved.summary();dock_quick::fitted_label(&mut r,42,h-249,306,&label[..n],large,ink);
+      }else{dock_quick::fitted_label(&mut r,42,h-249,306,if self.query_history.item(0).is_some(){b"RECALL SEARCH ONLY"}else{b"NO RECENT QUERIES"},large,ink);}
      }else if self.recent_open(){
       dock_quick::fitted_label(&mut r,42,h-249,306,if self.recent_clear(){b"FORGET SESSION LIST".as_slice()}else if self.recent_commands[0].is_none(){b"NO RECENT COMMANDS"}else{b"CHOOSE TO REVIEW"},self.access_tools.large_labels(),ink);
       if self.recent_clear(){dock_quick::fitted_label(&mut r,42,h-218,306,b"NO APP OR FILE CHANGES",self.access_tools.large_labels(),ink);}
@@ -4828,6 +4941,8 @@ impl Manager{
      LauncherAction::CommandReviewOpen if self.command_preview().is_some_and(|p|p.category==b"APP")=>b"OPEN APP".as_slice(),
      _=>label,
     };
+    #[cfg(not(feature="slint-about"))]
+    let query_label=if let LauncherAction::QuerySlot(slot)=action{self.query_history.item(slot)}else{None};
     let label:&[u8]=if let Some(command)=indexed{command.label}
     else if let LauncherAction::CommandRefine(a)=action{self.command_palette().map_or(label,|p|p.label(a))}
     else if active{selected}else if !enabled{
@@ -4835,6 +4950,8 @@ impl Manager{
       Setting(aids::UNDO_READING)=>b"NO UNDO",
       Setting(code) if code>=ACCESS_TOOLS=>b"NO PRESET TO UNDO",_=>label}
     }else{label};
+    #[cfg(not(feature="slint-about"))]
+    let label=query_label.as_ref().map_or(label,|entry|entry.query());
     #[cfg(not(feature="slint-about"))]
     let history_label=match action{
      LauncherAction::CalculatorHistory(desktop_calculator::HistoryAction::Select(slot))=>self.calculator.history_label(slot),
@@ -4995,7 +5112,7 @@ impl Manager{
     if palette.preview().is_some(){r.text(42,h-62,b"TAB ENTER",ink);}
     else if self.recent_restore_review(){/* The review body explains session-only recovery. */}
     else if self.recent_open()&&self.recent_removal.is_some()&&!self.recent_clear(){r.text(42,h-281,b"SESSION ONLY",ink);}
-    else if self.recent_open()||self.favorite_open(){r.text(42,h-62,b"SESSION ONLY",ink);}
+    else if self.recent_open()||self.query_open()||self.favorite_open(){r.text(42,h-62,b"SESSION ONLY",ink);}
     else if (h-62..h-48).contains(&r.y){
      let rule=self.launcher_focus.and_then(|i|self.launcher_choices().get(i)).and_then(|choice|
       if let LauncherAction::CommandRefine(action)=choice.1{Some(action)}else{None});

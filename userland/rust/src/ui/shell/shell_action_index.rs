@@ -209,7 +209,7 @@ impl QuerySnapshot{
   let words=[ [b"ALL".as_slice(),b"APPS",b"VIEWS"][self.scope as usize],
    [b"SMART".as_slice(),b"PREFIX",b"EXACT"][self.matching as usize],
    [b"BEST".as_slice(),b"A-Z",b"Z-A"][self.sort as usize],
-   if self.aliases{b"ALS ON".as_slice()}else{b"ALS OFF"} ];
+   if self.aliases{b"ALIAS".as_slice()}else{b"NO ALIAS"} ];
   let mut out=[b' ';26];let mut n=0;
   for word in words{if n>0{n+=1;}out[n..n+word.len()].copy_from_slice(word);n+=word.len();}
   (out,n)
