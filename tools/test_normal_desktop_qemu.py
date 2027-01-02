@@ -715,7 +715,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
             x, offset, count = (42 if category == "label" else 102), 214 - 35 * row - (15 if category == "rem" else 0), (60 if category == "label" else 240)
         else:
             x, offset, count = {"title": (36, 281, 120), "bytes": (42, 254, 300),
-                                "plan-title": (222, 281, 108), "plan-input": (42, 231, 300), "plan-fit-button": (150, 71, 45),
+                                "plan-title": (162, 281, 96), "plan-input": (42, 231, 300), "plan-fit-button": (150, 71, 45),
                                 "plan-unit": (138, 208, 204), "plan-count": (138, 185, 204),
                                 "plan-padding": (138, 162, 204), "plan-total": (42, 139, 300),
                                 "unit-counts": (42, 254, 300), "fit-title": (222, 281, 108), "fit-required": (42, 231, 300), "fit-limit": (42, 185, 300),

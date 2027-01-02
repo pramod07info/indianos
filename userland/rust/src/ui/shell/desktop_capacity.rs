@@ -27,7 +27,7 @@ impl BlockAllocation{
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad,OverviewPrevious,OverviewNext,PlanOpen,PlanClose,PlanStep(bool),PlanFamily,FitReview,FitBack,CompareUnits,CompareBack,FitUsage,UsageBack,FitLimitUnits,LimitBack,PaddedFit,PaddedBack}
+pub(super) enum Key{Digit(u8),Unit(Unit),Delete,Clear,Swap,Overview,BackOverview,UseBytes,ToggleDecimal,Family,CalculatorReview,CalculatorCancel,CalculatorLoad,OverviewPrevious,OverviewNext,PlanOpen,PlanClose,PlanStep(bool),PlanFamily,BlockOpen,BlockClose,BlockPick(BlockSize),FitReview,FitBack,CompareUnits,CompareBack,FitUsage,UsageBack,FitLimitUnits,LimitBack,PaddedFit,PaddedBack}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),8|127=>Self::Delete,b'x'=>Self::Clear,b's'=>Self::Swap,
@@ -37,12 +37,13 @@ impl Key{
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(super) struct Capacity{value:u64,entered:bool,invalid:bool,unit:Unit,reverse:bool,
- other:(u64,bool,bool,Unit),overview:bool,overview_unit:Unit,calculator_review:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool,plan:Option<(Unit,bool)>,fit_review:bool,compare_units:bool,fit_usage:bool,limit_units:bool,padded_fit:bool}
+ other:(u64,bool,bool,Unit),overview:bool,overview_unit:Unit,calculator_review:bool,decimal_overview:bool,reverse_decimal:bool,forward_decimal:bool,plan:Option<(Unit,bool)>,block:Option<BlockSize>,fit_review:bool,compare_units:bool,fit_usage:bool,limit_units:bool,padded_fit:bool}
 impl Capacity{
- pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,overview_unit:Unit::Kib,calculator_review:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false,plan:None,fit_review:false,compare_units:false,fit_usage:false,limit_units:false,padded_fit:false}}
+ pub(super) const fn new()->Self{Self{value:0,entered:false,invalid:false,unit:Unit::Gib,reverse:false,other:(0,false,false,Unit::Gib),overview:false,overview_unit:Unit::Kib,calculator_review:false,decimal_overview:false,reverse_decimal:false,forward_decimal:false,plan:None,block:None,fit_review:false,compare_units:false,fit_usage:false,limit_units:false,padded_fit:false}}
  pub(super) fn seeded(value:u64)->Self{Self{value,entered:true,..Self::new()}}
  pub(super) fn unit(self)->Unit{self.unit}
  pub(super) fn overview(self)->bool{self.overview}
+ pub(super) fn block_size(self)->Option<BlockSize>{self.block}
  pub(super) fn transfer_value(self)->Option<u64>{
   if !self.calculator_review||!self.entered||self.other.1||self.other.2{return None;}
   self.exact_bytes().filter(|&bytes|bytes<=i32::MAX as u64)
@@ -55,6 +56,7 @@ impl Capacity{
   else{b"TRANSFER READY"}
  }
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
+  if self.block.is_some(){return &BLOCK_CHOICES;}
   if self.padded_fit{return &PADDED_CHOICES;}
   if self.limit_units{return &LIMIT_CHOICES;}
   if self.fit_usage{return &USAGE_CHOICES;}
@@ -72,18 +74,19 @@ impl Capacity{
   self.overview&&self.reverse&&self.entered&&!self.other.1&&!self.other.2&&self.total().is_some()
  }
  pub(super) fn enabled(self,key:Key)->bool{
+  if self.block.is_some(){return matches!(key,Key::BlockClose|Key::BlockPick(_));}
   if self.padded_fit{return key==Key::PaddedBack;}
   if self.limit_units{return matches!(key,Key::LimitBack|Key::PaddedFit);}
   if self.fit_usage{return key==Key::UsageBack;}
   if self.compare_units{return key==Key::CompareBack;}
   if self.fit_review{return matches!(key,Key::FitBack|Key::CompareUnits|Key::FitUsage|Key::FitLimitUnits);}
-  if self.plan.is_some(){return matches!(key,Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::FitReview);}
+  if self.plan.is_some(){return matches!(key,Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::BlockOpen|Key::FitReview);}
   if self.calculator_review{return key==Key::CalculatorCancel||key==Key::CalculatorLoad&&self.transfer_value().is_some();}
   if self.overview{return matches!(key,Key::BackOverview|Key::CalculatorReview|Key::OverviewPrevious|Key::OverviewNext)||key==Key::UseBytes&&self.can_use_bytes()||key==Key::ToggleDecimal&&!self.reverse||key==Key::PlanOpen&&self.entered&&self.exact_bytes().is_some();}match key{
   Key::Digit(d)=>!self.invalid&&d<=9,Key::Unit(_)=>!self.invalid,
   Key::Delete|Key::Clear=>self.entered||self.invalid,Key::Swap=>true,
   Key::Family=>!self.invalid,
-  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal|Key::CalculatorReview|Key::CalculatorCancel|Key::CalculatorLoad|Key::OverviewPrevious|Key::OverviewNext|Key::PlanOpen|Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::FitReview|Key::FitBack|Key::CompareUnits|Key::CompareBack|Key::FitUsage|Key::UsageBack|Key::FitLimitUnits|Key::LimitBack|Key::PaddedFit|Key::PaddedBack=>false,
+  Key::Overview=>self.exact_bytes().is_some(),Key::BackOverview|Key::UseBytes|Key::ToggleDecimal|Key::CalculatorReview|Key::CalculatorCancel|Key::CalculatorLoad|Key::OverviewPrevious|Key::OverviewNext|Key::PlanOpen|Key::PlanClose|Key::PlanStep(_)|Key::PlanFamily|Key::BlockOpen|Key::BlockClose|Key::BlockPick(_)|Key::FitReview|Key::FitBack|Key::CompareUnits|Key::CompareBack|Key::FitUsage|Key::UsageBack|Key::FitLimitUnits|Key::LimitBack|Key::PaddedFit|Key::PaddedBack=>false,
  }}
  pub(super) fn apply(&mut self,key:Key){
   if !self.enabled(key){return;}
@@ -99,6 +102,9 @@ impl Capacity{
    Key::Overview=>{self.overview=true;self.overview_unit=self.unit;self.decimal_overview=self.family_decimal();},
    Key::PlanOpen=>self.plan=Some((self.overview_unit,self.decimal_overview)),
    Key::PlanClose=>self.plan=None,
+   Key::BlockOpen=>self.block=Some(BlockSize::B512),
+   Key::BlockClose=>self.block=None,
+   Key::BlockPick(size)=>self.block=Some(size),
    Key::FitReview=>self.fit_review=true,
    Key::FitBack=>self.fit_review=false,
    Key::CompareUnits=>self.compare_units=true,
@@ -294,15 +300,23 @@ impl Capacity{
   else{show(139,b"NO DISK ACCESS");}
  }
  fn draw_plan(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
-  if !(h-254..h-118).contains(&row.y){return;}
   let (Some((unit,si)),Some(bytes))=(self.plan,self.exact_bytes())else{return;};
   let (name,scale)=if si{(unit.si_label(),unit.si_bytes())}else{(unit.label(),unit.bytes())};
-  let (count,padding,total)=Self::rounded(bytes,scale);
+  Self::draw_rounded(row,h,ink,large,bytes,b"UNIT",name,Self::rounded(bytes,scale));
+ }
+ fn draw_block(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool){
+  let (Some(size),Some(input))=(self.block,self.exact_bytes())else{return;};
+  let block=BlockAllocation::new(input,size);
+  let (digits,n)=decimal(block.size.bytes());
+  Self::draw_rounded(row,h,ink,large,block.input,b"BLOCK B",&digits[..n],(block.count,block.padding,block.total));
+ }
+ fn draw_rounded(row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool,bytes:u64,scale_label:&[u8],name:&[u8],(count,padding,total):(u64,u64,Option<u64>)){
+  if !(h-254..h-118).contains(&row.y){return;}
   use super::dock_quick::fitted_label;
   let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,large,ink);
   show(42,254,300,b"INPUT BYTES");
   let (input,n)=decimal(bytes);show(42,231,300,&input[..n]);
-  show(42,208,96,b"UNIT");show(138,208,204,name);
+  show(42,208,96,scale_label);show(138,208,204,name);
   for (off,label,value) in [(185,b"NEED".as_slice(),count),(162,b"PAD B",padding)]{
    let (digits,n)=decimal(value);show(42,off,96,label);show(138,off,204,&digits[..n]);
   }
@@ -370,12 +384,13 @@ impl Capacity{
  }
  fn total(self)->Option<u64>{if self.reverse&&!self.invalid{self.value.checked_mul(self.scale())}else{None}}
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,calculator_available:bool,large:bool){
+  if self.block.is_some(){row.text(162,h-281,b"BLOCK PLAN",ink);self.draw_block(row,h,ink,large);return;}
   if self.padded_fit{row.text(222,h-281,b"PAD FIT",ink);self.draw_padded_fit(row,h,ink,large);return;}
   if self.limit_units{row.text(222,h-281,b"LIMIT UNITS",ink);self.draw_limit_counts(row,h,ink,large);return;}
   if self.compare_units{row.text(222,h-281,b"UNIT COUNTS",ink);self.draw_unit_counts(row,h,ink,large);return;}
   if self.fit_usage{row.text(222,h-281,b"USAGE",ink);self.draw_usage(row,h,ink,large);return;}
   if self.fit_review{row.text(222,h-281,b"FIT CHECK",ink);self.draw_fit(row,h,ink,large);return;}
-  if self.plan.is_some(){row.text(222,h-281,b"ROUND UP",ink);self.draw_plan(row,h,ink,large);return;}
+  if self.plan.is_some(){row.text(162,h-281,b"ROUND UP",ink);self.draw_plan(row,h,ink,large);return;}
   if self.calculator_review{
    if !(h-254..h-121).contains(&row.y){return;}
    use super::dock_quick::fitted_label;
@@ -484,15 +499,23 @@ const OVERVIEW_DECIMAL_LARGE:[LauncherChoice;6]=large_overview(OVERVIEW_DECIMAL)
 const OVERVIEW_USE_LARGE:[LauncherChoice;6]=large_overview(OVERVIEW_USE);
 const OVERVIEW_BUSY_LARGE:[LauncherChoice;6]=large_overview(OVERVIEW_BUSY);
 const OVERVIEW_EMPTY_LARGE:[LauncherChoice;6]=large_overview(OVERVIEW_EMPTY);
-const fn plan_choices(family:&'static [u8])->[LauncherChoice;5]{
+const fn plan_choices(family:&'static [u8])->[LauncherChoice;6]{
  [((32,112,153,28),LauncherAction::Capacity(Key::PlanStep(true)),b"PREVIOUS",b""),
   ((195,112,153,28),LauncherAction::Capacity(Key::PlanStep(false)),b"NEXT",b""),
   ((32,76,104,28),LauncherAction::Capacity(Key::PlanFamily),family,b""),
   ((210,76,138,28),LauncherAction::Capacity(Key::PlanClose),b"BACK",b""),
-  ((140,76,65,28),LauncherAction::Capacity(Key::FitReview),b"FIT",b"")]
+  ((140,76,65,28),LauncherAction::Capacity(Key::FitReview),b"FIT",b""),
+  ((262,289,86,22),LauncherAction::Capacity(Key::BlockOpen),b"BLOCK",b"")]
 }
-const PLAN_IEC:[LauncherChoice;5]=plan_choices(b"TO SI");
-const PLAN_SI:[LauncherChoice;5]=plan_choices(b"TO IEC");
+const PLAN_IEC:[LauncherChoice;6]=plan_choices(b"TO SI");
+const PLAN_SI:[LauncherChoice;6]=plan_choices(b"TO IEC");
+const fn block_pick(index:usize,size:BlockSize)->LauncherChoice{
+ ((32+index as i32*80,112,76,28),LauncherAction::Capacity(Key::BlockPick(size)),size.label(),b"")
+}
+const BLOCK_CHOICES:[LauncherChoice;5]=[
+ ((195,76,153,28),LauncherAction::Capacity(Key::BlockClose),b"BACK TO PLAN",b""),
+ block_pick(0,BlockSize::B512),block_pick(1,BlockSize::K4),block_pick(2,BlockSize::K8),block_pick(3,BlockSize::K64)
+];
 const FIT_CHOICES:[LauncherChoice;4]=[
  ((195,76,153,28),LauncherAction::Capacity(Key::FitBack),b"BACK TO PLAN",b""),
  ((32,76,153,28),LauncherAction::Capacity(Key::CompareUnits),b"UNIT COUNTS",b""),
@@ -528,6 +551,33 @@ mod tests{
   assert_eq!(BlockAllocation::new(1025,BlockSize::B512),BlockAllocation{size:BlockSize::B512,input:1025,count:3,padding:511,total:Some(1536)});
   assert_eq!(BlockAllocation::new(1025,BlockSize::K4).padding,3071);
   assert_eq!(BlockAllocation::new(u64::MAX,BlockSize::K64).total,None);
+ }
+ #[test]fn block_planning_preserves_both_input_registers_and_returns_to_original_plan(){
+  for reverse in [false,true]{
+   let mut c=Capacity::seeded(1025);c.apply(Key::Unit(Unit::Kib));c.apply(Key::Swap);
+   digits(&mut c,b"7");c.apply(Key::Unit(Unit::Mib));c.apply(Key::Family);
+   if !reverse{c.apply(Key::Swap);}
+   assert!(!c.enabled(Key::BlockOpen));c.apply(Key::Overview);c.apply(Key::PlanOpen);
+   c.apply(Key::PlanStep(false));c.apply(Key::PlanFamily);
+   let original=c;
+   let input=c.exact_bytes().unwrap();
+   c.apply(Key::BlockOpen);assert_eq!(c.block,Some(BlockSize::B512));
+   assert_eq!(c.choices(false).len(),5);
+   assert_eq!(c.choices(true).len(),5);
+   for size in BlockSize::ALL{
+    c.apply(Key::BlockPick(size));assert_eq!(c.block,Some(size));
+    for key in [Key::Digit(9),Key::Clear,Key::Swap,Key::PlanClose,Key::FitReview,Key::CalculatorLoad,Key::UseBytes]{
+     let local=c;c.apply(key);assert_eq!(c,local);
+    }
+    assert_eq!(c.exact_bytes(),Some(input));
+   }
+   c.apply(Key::BlockClose);assert_eq!(c,original);
+  }
+  let mut empty=Capacity::new();
+  empty.apply(Key::Overview);empty.apply(Key::PlanOpen);
+  assert!(!empty.enabled(Key::BlockOpen));
+  let mut zero=Capacity::seeded(0);zero.apply(Key::Overview);zero.apply(Key::PlanOpen);
+  zero.apply(Key::BlockOpen);assert_eq!(zero.exact_bytes(),Some(0));
  }
  #[test]fn padded_fit_distinguishes_payload_fit_from_allocated_capacity_without_overflow(){
   let mut c=Capacity::seeded(2_000_000_000);
