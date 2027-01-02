@@ -725,6 +725,59 @@ mod tests{
   assert_eq!(c.exact_bytes(),Some(0));assert!(c.plan.is_some());
   c.apply(Key::PlanClose);assert_eq!(c,original);
  }
+ #[test]fn block_planner_actual_native_focus_and_pixels_preserve_prior_plan_at_both_sizes(){
+  use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,font};
+  for (width,height) in [(640u16,480u16),(1280,800)]{
+   for large in [false,true]{
+    let mut wire=[0u8;64];wire[..4].copy_from_slice(b"IWM1");wire[4..8].copy_from_slice(&1u32.to_le_bytes());
+    wire[8..10].copy_from_slice(&width.to_le_bytes());wire[10..12].copy_from_slice(&height.to_le_bytes());wire[12]=1;
+    for (at,x,y) in [(16,45u16,75u16),(32,290,170)]{
+     for (off,v) in [(0,x),(2,y),(4,320),(6,240)]{wire[at+off..at+off+2].copy_from_slice(&v.to_le_bytes());}wire[at+8]=1;
+    }
+    wire[48..50].copy_from_slice(&(width-8).to_le_bytes());wire[50..52].copy_from_slice(&100u16.to_le_bytes());
+    let mut m=Manager::new(&wire).unwrap();let windows=m.frame.windows;m.control(b"Ka").unwrap();m.settings=Some(SettingsPage::Capacity);
+    if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+    let click=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}};
+    let verify=|m:&mut Manager,enlarged:bool,fields:&[(usize,u16,usize,&[u8])]|{
+     let [a,b]=(width-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+     for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+      m.access=access;
+      for &(x,off,span,label) in fields{
+       let scale=if enlarged&&label.len()*18<=span{3}else{2};let pitch=if label.len()*6*scale<=span{scale*6}else{5*scale+1};
+       for dy in 0..if enlarged{21}else{14}{
+        let mut row=vec![0;usize::from(width)];m.render_row(height-off+dy as u16,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+        for dx in 0..span{let i=dx/pitch;let bit=dx%pitch;let lit=i<label.len()&&bit<5*scale&&font::glyph(label[i])[dy/if enlarged{3}else{2}]&(1<<(4-bit/scale))!=0;
+         assert_eq!(row[x+dx]==ink,lit,"block {width} {label:?} {dx},{dy}");}
+       }
+      }
+     }
+    };
+    m.capacity=Capacity::seeded(1025);m.capacity.apply(Key::Unit(Unit::Kib));m.capacity.apply(Key::Swap);
+    m.capacity.apply(Key::Digit(7));m.capacity.apply(Key::Family);m.capacity.apply(Key::Swap);m.capacity.apply(Key::Overview);
+    let before=m.capacity;
+    if large{click(&mut m,100,height-92);}else{click(&mut m,200,height-229);}
+    let plan=m.capacity;assert!(plan.plan.is_some());
+    verify(&mut m,false,&[(162,281,96,b"ROUND UP"),(272,285,66,b"BLOCK")]);
+    click(&mut m,305,height-278);assert_eq!(m.launcher_focus,Some(0));assert_eq!(m.capacity.block_size(),Some(BlockSize::B512));
+    verify(&mut m,large,&[(42,231,300,b"1025"),(138,208,204,b"512"),(138,185,204,b"3"),(138,162,204,b"511"),(42,139,300,b"TOT 1536")]);
+    click(&mut m,150,height-98);let prior=m.capacity;assert_eq!(prior.block_size(),Some(BlockSize::K4));
+    verify(&mut m,large,&[(138,185,204,b"1"),(138,162,204,b"3071"),(42,139,300,b"TOT 4096")]);
+    click(&mut m,100,height-62);assert_eq!(m.launcher_focus,Some(0));
+    verify(&mut m,large,&[(42,231,300,b"NEEDED BLOCKS"),(138,208,204,b"3"),(138,185,204,b"1"),(138,162,204,b"1"),(138,139,204,b"1")]);
+    click(&mut m,150,height-62);verify(&mut m,large,&[(42,231,300,b"PADDING BYTES"),(138,208,204,b"511"),(138,185,204,b"3071"),(138,162,204,b"7167"),(138,139,204,b"64511")]);
+    click(&mut m,230,height-62);verify(&mut m,large,&[(42,231,300,b"TOTAL BYTES"),(138,208,204,b"1536"),(138,185,204,b"4096"),(138,162,204,b"8192"),(138,139,204,b"65536")]);
+    m.control(b"U9").unwrap();m.control(b"Us").unwrap();
+    click(&mut m,310,height-62);assert_eq!(m.capacity,prior);assert_eq!(m.launcher_focus,Some(5));
+    click(&mut m,270,height-62);assert_eq!(m.capacity,plan);assert_eq!(m.launcher_focus,Some(5));
+    click(&mut m,260,height-62);assert_eq!(m.capacity,before);
+    assert_eq!(m.frame.windows,windows);
+    m.capacity=Capacity::seeded(u64::MAX);m.capacity.apply(Key::Overview);m.capacity.apply(Key::PlanOpen);m.capacity.apply(Key::BlockOpen);
+    verify(&mut m,large,&[(42,231,300,b"18446744073709551615"),(138,185,204,b"36028797018963968"),(138,162,204,b"1"),(42,139,300,b"TOTAL OUT OF RANGE")]);
+    click(&mut m,100,height-62);click(&mut m,230,height-62);
+    verify(&mut m,large,&[(138,208,204,b"OUT OF RANGE"),(138,185,204,b"OUT OF RANGE"),(138,162,204,b"OUT OF RANGE"),(138,139,204,b"OUT OF RANGE")]);
+   }
+  }
+ }
  #[test]fn planning_uses_existing_overview_and_keeps_both_registers_and_family(){
   use super::super::{Manager,HIGH_CONTRAST,desktop_accessibility_extra,font};
   for (width,height) in [(640u16,480u16),(1280,800)]{
