@@ -2475,6 +2475,7 @@ class NormalDesktopControls(unittest.TestCase):
                 with patch.object(harness,"acknowledged_key",side_effect=key), \
                      patch.object(harness,"query_cursor_key",side_effect=cursor), \
                      patch.object(harness,"query_digit_key",side_effect=digit), \
+                     patch.object(harness,"utility_keys",side_effect=lambda session,*keys:session.actions.extend(("utility",k) for k in keys)), \
                      patch.object(harness,"verify_text_pixels",side_effect=verify), \
                      patch.object(harness,"verify_query_caret",side_effect=caret), \
                      patch.object(harness,"verify_hindi_files",side_effect=lambda image:checks.append(("hindi-files",))), \
@@ -2506,8 +2507,20 @@ class NormalDesktopControls(unittest.TestCase):
             ]
             start=new_checks.index(overflow_checks[0])
             self.assertEqual(new_checks[start:start+len(overflow_checks)],overflow_checks)
-            self.assertEqual(len(new.actions),276)
-            self.assertEqual(len(new_checks),157)
+            self.assertEqual(len(new.actions),311)
+            self.assertEqual(len(new_checks),167)
+            unit_checks=[
+                ("text","search-files","UNIT CONVERSIONS",(0,-85),{}),
+                ("text","settings-title","UNIT CONVERTER",(0,0),{}),
+                ("text","decimal-calc-title","DECIMAL CALC",(0,0),{}),
+                ("text","decimal-calc-unit-entry","UNITS",(0,0),{}),
+                ("text","settings-title","UNIT CONVERTER",(0,0),{}),
+                ("text","unit-review-result","212",(0,0),{}),
+                ("text","decimal-calc-title","DECIMAL CALC",(0,0),{}),
+                ("text","decimal-calc-unit-entry","UNITS",(0,0),{}),
+                ("text","decimal-calc-value","100",(0,0),{}),
+            ]
+            self.assertEqual(new_checks[-len(unit_checks):],unit_checks)
             bilingual_checks=[
                 ("text","search-title","APP SEARCH",(0,0),{}),
                 ("text","search-files","FILES",(0,0),{}),

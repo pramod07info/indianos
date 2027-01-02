@@ -857,7 +857,7 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
     elif field.startswith("decimal-calc-"):
         suffix=field.removeprefix("decimal-calc-")
         x,offset,count={"title":(36,281,144),"first":(124,254,136),"operator":(268,254,80),
-                        "value":(124,236,136),"status":(42,218,232),"point":(122,71,56)}[suffix]
+                        "value":(124,236,136),"status":(42,218,232),"point":(122,71,56),"unit-entry":(204,285,60)}[suffix]
         y=height-offset
     elif field.startswith("calculator-division-"):
         suffix=field.removeprefix("calculator-division-")
@@ -5678,7 +5678,9 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     acknowledged_key(session,"ret",selected)
     verify_text_pixels(shot("unit-conversions-opened"),"settings-title","UNIT CONVERTER")
     click(park,(100,height-58))
-    verify_text_pixels(shot("unit-conversions-edit"),"settings-title","DECIMAL CALC")
+    edited=shot("unit-conversions-edit")
+    verify_text_pixels(edited,"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(edited,"decimal-calc-unit-entry","UNITS")
     utility_keys(session,"1","0","0")
     click(park,(230,height-278))
     verify_text_pixels(shot("unit-conversions-direct"),"settings-title","UNIT CONVERTER")
@@ -5686,7 +5688,8 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     verify_text_pixels(shot("unit-conversions-value"),"unit-review-result","212")
     click(park,(100,height-90));click(park,(100,height-58))
     returned=shot("unit-conversions-return")
-    verify_text_pixels(returned,"settings-title","DECIMAL CALC")
+    verify_text_pixels(returned,"decimal-calc-title","DECIMAL CALC")
+    verify_text_pixels(returned,"decimal-calc-unit-entry","UNITS")
     verify_text_pixels(returned,"decimal-calc-value","100")
     acknowledged_key(session,"a","desktop Settings closed")
 
