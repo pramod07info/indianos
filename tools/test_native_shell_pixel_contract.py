@@ -264,6 +264,18 @@ def verify(output: Path, width: int, height: int) -> None:
     verify_text_pixels(recent, "settings-title", "RECENT COMMANDS", (0,-35))
     verify_text_pixels(recent, "search-files", "WINDOW OVERLAP", (0,-85))
     verify_text_pixels(recent, "search-files", "DISPLAY TOOLS", (0,-53))
+    for name in ("query-history","query-clear-cancel"):
+        verify_text_pixels(frame(name),"settings-title","RECENT QUERIES",(0,-35))
+        verify_text_pixels(frame(name),"search-files","LIVE MAP",(0,-85))
+        verify_text_pixels(frame(name),"search-files","GRID SPOTLIGHT",(0,-53))
+    verify_text_pixels(frame("query-history-summary"),"palette-recent-detail","ALL SMART BEST ALIAS")
+    verify_text_pixels(frame("query-recalled"),"search-query","LIVE MAP",(0,-81))
+    verify_text_pixels(frame("query-recalled"),"search-files","WINDOW OVERLAP",(0,-85))
+    verify_text_pixels(frame("query-undo"),"search-query","HELP",(0,-81))
+    verify_text_pixels(frame("query-undo"),"search-files","SHORTCUTS",(0,-85))
+    verify_text_pixels(frame("query-clear-confirm"),"settings-title","CLEAR QUERIES?",(0,-35))
+    verify_text_pixels(frame("query-clear-confirm"),"palette-review-effect","NO APP OR FILE CHANGES")
+    verify_text_pixels(frame("query-cleared"),"palette-recent-detail","NO RECENT QUERIES")
     verify_text_pixels(frame("favorite-preview"), "favorite-toggle", "FAVORITE")
     verify_text_pixels(frame("favorite-added"), "favorite-toggle", "UNFAVORITE")
     for name, first, second in (

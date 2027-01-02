@@ -292,6 +292,16 @@ fn main(){
         key(&mut m,b'a');key(&mut m,b's');click(&mut m,260,h-240);query(&mut m,b"help");
         click(&mut m,190,h-80);
         capture(&mut m,out,"recent-routes");
+        click(&mut m,100,h-273);capture(&mut m,out,"query-history");
+        key(&mut m,b'\t');capture(&mut m,out,"query-history-summary");
+        key(&mut m,b'\n');capture(&mut m,out,"query-recalled");
+        click(&mut m,190,h-80);click(&mut m,100,h-273);
+        click(&mut m,100,h-273);capture(&mut m,out,"query-undo");
+        click(&mut m,190,h-80);click(&mut m,100,h-273);
+        click(&mut m,270,h-273);capture(&mut m,out,"query-clear-confirm");
+        click(&mut m,100,h-80);capture(&mut m,out,"query-clear-cancel");
+        click(&mut m,270,h-273);click(&mut m,270,h-80);capture(&mut m,out,"query-cleared");
+        click(&mut m,100,h-80);
         click(&mut m,100,h-178);capture(&mut m,out,"favorite-preview");
         click(&mut m,270,h-273);capture(&mut m,out,"favorite-added");
         click(&mut m,100,h-80);click(&mut m,100,h-209);click(&mut m,270,h-273);
