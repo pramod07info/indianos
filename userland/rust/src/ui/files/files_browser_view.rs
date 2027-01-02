@@ -92,7 +92,9 @@ pub fn fields(browser: &Browser, status: ListingStatus, filtering: bool, preview
             line.push(entry.name.as_bytes());
         }
     }
-    lines[5].push(preview);
+    if filtering&&status==ListingStatus::Ready{
+        lines[5].push(b"MATCHES ");lines[5].number(total);lines[5].push(b" UP CANCEL");
+    }else{lines[5].push(preview);}
     lines[6].push(if filtering { b"TAB DONE  BS DELETE" }
         else if status == ListingStatus::Unavailable { b"R RETRY V CLOSE" }
         else if !has_entries { b"R REFRESH V CLOSE" }
