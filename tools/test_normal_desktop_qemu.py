@@ -362,6 +362,34 @@ HINDI_TITLE_MASKS={
 }
 
 
+HINDI_APP_MASKS={**HINDI_TITLE_MASKS, "NOTES":(28,(0x1c0,0x300,0x200,0x200,0xfffffff,
+    0x2208660,0x2208660,0x238e660,0x3f8367e,0x2181666,0x2101660,0x2603660,
+    0x241e660,0,0x38000,0x60000,0x80000,0))}
+
+
+def verify_hindi_result_rows(image,names:tuple[str,...],x:int,geometry:tuple[tuple[int,int],...]) -> None:
+    # Existing licensed static masks; match the actual visible result rows.
+    height=image[1]
+    for name,(bottom,rows) in zip(names,geometry):
+        width,mask=HINDI_APP_MASKS[name]
+        top=height-bottom+(rows-len(mask))//2
+        for dy,bits in enumerate(mask):
+            for dx in range(width):
+                if (color_at(image,x+dx,top+dy)==bytes((38,53,80)))!=bool(bits&(1<<dx)):
+                    raise AssertionError(f"Hindi result label differs from shaped {name} asset")
+
+
+def verify_hindi_search_rows(image,names:tuple[str,...]) -> None:
+    verify_hindi_result_rows(image,names,258,((141,32),(104,32),(69,24)))
+
+
+def verify_hindi_command_rows(image,names:tuple[str,...]) -> None:
+    verify_hindi_result_rows(image,names,216,((222,28),(190,28),(158,28),(126,28)))
+
+def verify_hindi_review(image,name:str) -> None:
+    verify_hindi_result_rows(image,(name,),280,((249,24),))
+
+
 def verify_drag_lock_pin(before, locked, files_width: int) -> None:
     """Only the reserved title pin glyph may differ in a locked desktop."""
     width,height,pixels=before
@@ -651,8 +679,10 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 42, height - 104, 320
     elif field == "converter-word-half-value":
         x, y, count = 138, height - 206, 204
-    elif field in ("converter-byte-order", "converter-bit-position"):
+    elif field in ("converter-byte-order", "converter-bit-position", "converter-bit-edit", "converter-bit-range-title"):
         x, y, count = 42, height - 254, 306
+    elif field == "converter-bit-range-value":
+        x, y, count = 138, height - 208, 204
     elif field.startswith("converter-"):
         suffix = field.removeprefix("converter-")
         if suffix.startswith("radix-"):
@@ -947,8 +977,12 @@ def text_field_bounds(image: tuple[int, int, bytes], field: str) -> tuple[int, i
         x, y, count = 248, height - 249, 84
     elif field == "tour-search-back":
         x,y,count=42,height-205,48
+    elif field == "palette-overflow-hint":
+        x, y, count = 240, height - 249, 108
     elif field == "palette-visibility-result":
         x,y,count=42,height-217,204
+    elif field in ("hindi-command-english","hindi-command-category"):
+        x,y,count=(42,height-217,168) if field=="hindi-command-english" else (286,height-217,60)
     elif field in ("search-query", "search-files", "search-terminal"):
         search_y = {"search-query": 168, "search-files": 132, "search-terminal": 95}[field]
         x, y, count = 42, height - search_y, 192
@@ -1013,7 +1047,7 @@ def verify_text_pixels(image: tuple[int, int, bytes], field: str, expected: str,
             "launcher-title", "launcher-notes", "launcher-tools", "search-notes", "appearance-title", "tour-search-back",
             "appearance-session", "style-compare-changes", "desktop-active-app",
             "desktop-resolution", "search-title", "search-query", "search-files", "search-terminal", "palette-visibility-result",
-            "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "settings-title",
+            "favorite-toggle", "favorite-undo", "favorite-order-position", "favorite-order-undo", "display-tools-grid", "display-tools-spot", "display-tools-area", "display-tools-undo", "display-tools-hint", "display-tools-presets-label", "app-search-clear", "app-search-count", "app-search-no-match-hint", "app-query-cursor-hint", "palette-query-cursor-hint", "palette-overflow-hint", "hindi-command-english", "hindi-command-category", "settings-title",
             "organizer-drag-snap-off", "organizer-drag-lock-files-off", "organizer-drag-reset", "drag-settings-snap-off", "drag-settings-range", "drag-settings-scope", "drag-settings-axis", "drag-settings-files-free", "drag-settings-term-free", "organizer-drag-strength", "organizer-drag-scope", "organizer-drag-axis", "organizer-visibility-files-state", "organizer-visibility-term-state", "organizer-visibility-history-status", "organizer-visibility-undo-files", "organizer-visibility-undo-term", "organizer-visibility-redo-files", "organizer-visibility-redo-term", "organizer-title", "organizer-review-title", "organizer-review-session", "organizer-review-map-button", "organizer-memory", "switcher-title", "switcher-footer",
             "switcher-files-geometry-open", "switcher-terminal-geometry-open", "layout-guide-mode",
             "palette-count", "palette-recent-detail", "palette-review-effect", "palette-match-reason", "palette-recovery-count", "palette-recovery-label", "status-tray-title", "status-tray-detail", "status-tray-detail-wide", "status-tray-badge", "organizer-review-live",
@@ -1920,6 +1954,20 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         acknowledged_key(session, "tab")
         find_started = len(session.output)
         type_named_command(session, "5")
+        type_named_command(session, "abcdefghijklmnopqrstu")
+        rejected = shot("find-overflow")
+        verify_text_pixels(rejected, "terminal", "FIND IN DRAFT", (0, -58))
+        verify_text_pixels(rejected, "terminal", "abcdefghijklmnopqrst", (0, -38))
+        verify_text_pixels(rejected, "terminal", "MAX 20 USE BACKSPACE")
+        acknowledged_key(session, "ret")
+        verify_text_pixels(shot("find-overflow-enter"), "terminal", "MAX 20 USE BACKSPACE")
+        acknowledged_key(session, "backspace")
+        restored_query = shot("find-overflow-recovered")
+        verify_text_pixels(restored_query, "terminal", "abcdefghijklmnopqrst", (0, -38))
+        verify_text_pixels(restored_query, "terminal", "ENTER FIND TAB BACK")
+        acknowledged_key(session, "tab")
+        verify_text_pixels(shot("find-overflow-cancel"), "terminal", "viole", (0, -38))
+        type_named_command(session, "5")
         type_named_command(session, "io")
         query = shot("find-query")
         verify_text_pixels(query, "terminal", "FIND IN DRAFT", (0, -58))
@@ -1979,6 +2027,28 @@ def exercise_graphical_notes(session: QemuSession, folder: Path, boot_index: int
         verify_text_pixels(shot("clip-paste-preview-applied"),"terminal","vioiole",(0,-38))
         acknowledged_key(session,"u")
         verify_text_pixels(shot("clip-paste-preview-undo"),"terminal","viole",(0,-38))
+        # A valid whole-draft replacement of 20 characters must not appear
+        # in the preview if the user actually typed a twenty-first byte.
+        type_named_command(session, "5")
+        type_named_command(session, "viole")
+        for key in ("ret","a"):acknowledged_key(session,key)
+        type_named_command(session,"abcdefghijklmnopqrstu")
+        rejected_replace=shot("replace-all-overflow")
+        verify_text_pixels(rejected_replace,"terminal","REPLACE ALL MATCHES",(0,-58))
+        verify_text_pixels(rejected_replace,"terminal","abcdefghijklmnopqrst",(0,-38))
+        verify_text_pixels(rejected_replace,"terminal","MAX 20 USE BACKSPACE")
+        acknowledged_key(session,"ret")
+        verify_text_pixels(shot("replace-all-overflow-enter"),"terminal","MAX 20 USE BACKSPACE")
+        acknowledged_key(session,"backspace")
+        recovered_replace=shot("replace-all-overflow-recovered")
+        verify_text_pixels(recovered_replace,"terminal","abcdefghijklmnopqrst",(0,-38))
+        verify_text_pixels(recovered_replace,"terminal","ENTER PREVIEW TAB BACK")
+        acknowledged_key(session,"ret")
+        recovered_preview=shot("replace-all-overflow-preview")
+        verify_text_pixels(recovered_preview,"terminal","REPLACE ALL PREVIEW",(0,-58))
+        verify_text_pixels(recovered_preview,"terminal","abcdefghijklmnopqrst",(0,-38))
+        for key in ("tab","tab","tab"):acknowledged_key(session,key)
+        verify_text_pixels(shot("replace-all-overflow-cancel"),"terminal","viole",(0,-38))
         # Replace just the selected match; preview and cancel must not edit or save.
         type_named_command(session, "5")
         type_named_command(session, "io")
@@ -3593,6 +3663,31 @@ def exercise_app_search(session: QemuSession, folder: Path, size: tuple[int, int
         verify_text_pixels(session.shot(folder / f"desktop-0-app-search-{previous}-cleared.ppm"),
                            "app-search-count", "3 APPS")
 
+    # A rejected 17th character must not launch the valid 16-byte prefix.
+    for key in ("j", "o", "u", "r", "n", "a", "l", *("spc",) * 9, "x"):
+        if key == "spc":
+            session.drain_serial(0.1)
+        acknowledged_key(session, key, query)
+    overflow = session.shot(folder / "desktop-0-app-search-overflow.ppm")
+    verify_text_pixels(overflow, "app-search-count", "0 APPS")
+    verify_text_pixels(overflow, "search-files", "QUERY TOO LONG")
+    verify_text_pixels(overflow, "app-search-no-match-hint", "BACKSPACE TO FIX")
+    acknowledged_key(session, "ret", "desktop Apps keyboard selection acknowledged")
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-overflow-enter.ppm"),
+                       "search-title", "APP SEARCH")
+    old_row = (100, height - 120)
+    move_pointer(session, center, old_row)
+    pointer_button(session, old_row, 1)
+    pointer_button(session, old_row, 0)
+    move_pointer(session, old_row, center)
+    verify_text_pixels(session.shot(folder / "desktop-0-app-search-overflow-pointer.ppm"),
+                       "search-title", "APP SEARCH")
+    acknowledged_key(session, "backspace", query)
+    recovered = session.shot(folder / "desktop-0-app-search-overflow-recovered.ppm")
+    verify_text_pixels(recovered, "app-search-count", "1 APP ")
+    verify_text_pixels(recovered, "search-files", "NOTES")
+    clear_query("overflow")
+
     # A real view match is discoverable from app-only Search, but does not
     # launch on bare Enter. Explicitly widen to the existing review palette.
     for char in "math":
@@ -4488,6 +4583,26 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(preview_match, 3, "OLD END NONE")
     expect(preview_match, 4, "NEW 9 TO 9")
     expect(preview_match, 5, "SESSION ONLY NO WRITE")
+    expect(preview_match, 6, "MARK    I VIEW  CANCEL")
+    acknowledged_key(session,"i",action)
+    match_hex=shot("reader-match-content-hex")
+    expect(match_hex,0,"MATCH HEX PREVIEW");expect(match_hex,1,"M2 PAGE 1/1")
+    expect(match_hex,2,"9: 65")
+    acknowledged_key(session,"x",action)
+    expect(shot("reader-match-content-decimal"),2,"9: 101")
+    acknowledged_key(session,"i",action)
+    crc=shot("reader-match-content-crc")
+    for row,text in ((0,"MATCH CRC32"),(1,"MATCH 1 BYTES"),(2,"CRC32 EFDA7A5A"),(3,"SPAN 9 TO 9"),(5,"NOT CRYPTOGRAPHIC")):
+        expect(crc,row,text)
+    acknowledged_key(session,"tab",action)
+    expect(shot("reader-match-content-crc-back"),2,"9: 101")
+    acknowledged_key(session,"ret",action)
+    expect(shot("reader-match-content-inert"),0,"MATCH DECIMAL VIEW")
+    acknowledged_key(session,"tab",action)
+    returned=shot("reader-match-content-back")
+    expect(returned,0,"MARK MATCH RANGE")
+    expect(returned,2,"OLD START NONE");expect(returned,3,"OLD END NONE")
+    expect(returned,4,"NEW 9 TO 9")
     acknowledged_key(session, "tab", action)
     expect(shot("reader-match-range-cancel"), 3, "> 2:9 E")
     acknowledged_key(session, "r", action)
@@ -4513,8 +4628,60 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     acknowledged_key(session,"l",action)
     lines=shot("reader-logical-lines")
     for row,label in ((0,"READER TEXT LINES"),(1,"LINES 1 ROWS 1"),(2,"LF 0 CRLF 0"),
-                      (3,"EMPTY 0 TABS 0"),(4,"LONGEST 10 BYTES"),(5,"CAPTURE COMPLETE")):
+                      (3,"EMPTY 0 TABS 0"),(4,"LONGEST 10B F FILTER"),(5,"CAPTURE COMPLETE")):
         expect(lines,row,label)
+    # Read-only line filters retain absolute source offsets and cannot
+    # invent an empty EOF or move the Reader on a zero-result group.
+    acknowledged_key(session,"f",action)
+    filters=shot("reader-logical-filter")
+    for row,label in ((0,"LINE FILTER 1/2"),(2,"A ALL 1"),(3,"C CONTENT 1"),(4,"E EMPTY 0")):
+        expect(filters,row,label)
+    acknowledged_key(session,"e",action)
+    absent=shot("reader-logical-filter-empty")
+    expect(absent,0,"EMPTY LINES");expect(absent,1,"MATCH 0/0 BYTE/LEN")
+    expect(absent,2,"NO LINE SELECTED");expect(absent,6,"F FILTER        BACK")
+    acknowledged_key(session,"ret",action)
+    expect(shot("reader-logical-filter-inert"),0,"EMPTY LINES")
+    acknowledged_key(session,"f",action);acknowledged_key(session,"n",action)
+    endings=shot("reader-logical-filter-endings")
+    for row,label in ((0,"LINE FILTER 2/2"),(2,"L LF 0"),(3,"R CRLF 0"),(4,"T NO BREAK 1")):
+        expect(endings,row,label)
+    acknowledged_key(session,"t",action)
+    final=shot("reader-logical-filter-final")
+    expect(final,0,"NO BREAK LINES");expect(final,1,"MATCH 1/1 BYTE/LEN")
+    expect(final,2,"> 1:0/10 EOF")
+    acknowledged_key(session,"f",action)
+    origin=shot("reader-logical-filter-origin");expect(origin,1,"FROM LINE 1");expect(origin,5,"ACTIVE NO BREAK")
+    acknowledged_key(session,"n",action)
+    expect(shot("reader-logical-filter-origin-next"),1,"FROM LINE 1")
+    acknowledged_key(session,"tab",action)
+    original=shot("reader-logical-filter-origin-restored")
+    expect(original,0,"NO BREAK LINES");expect(original,2,"> 1:0/10 EOF")
+    acknowledged_key(session,"r",action)
+    expect(shot("reader-logical-filter-mark"),4,"NEW 0 TO 9")
+    acknowledged_key(session,"i",action)
+    line_hex=shot("reader-logical-filter-content-hex")
+    for row,text in ((0,"LINE HEX PREVIEW"),(1,"L1 PAGE 1/1"),(2,"0: 71 75 69 65 74 20"),(3,"6: 6E 6F 74 65")):
+        expect(line_hex,row,text)
+    acknowledged_key(session,"x",action)
+    line_decimal=shot("reader-logical-filter-content-decimal")
+    for row,text in ((0,"LINE DECIMAL VIEW"),(2,"0: 113 117 105 101"),(4,"8: 116 101")):
+        expect(line_decimal,row,text)
+    acknowledged_key(session,"i",action)
+    line_crc=shot("reader-logical-filter-content-crc")
+    for row,text in ((0,"LINE CRC32"),(1,"LINE 10 BYTES"),(2,"CRC32 E9949D43"),(3,"SPAN 0 TO 9")):
+        expect(line_crc,row,text)
+    acknowledged_key(session,"tab",action)
+    expect(shot("reader-logical-filter-content-crc-back"),0,"LINE DECIMAL VIEW")
+    acknowledged_key(session,"ret",action)
+    expect(shot("reader-logical-filter-content-inert"),0,"LINE DECIMAL VIEW")
+    acknowledged_key(session,"tab",action)
+    returned=shot("reader-logical-filter-content-back")
+    expect(returned,0,"MARK LINE CONTENT")
+    expect(returned,2,"OLD START NONE");expect(returned,3,"OLD END NONE")
+    acknowledged_key(session,"tab",action)
+    expect(shot("reader-logical-filter-mark-cancel"),0,"NO BREAK LINES")
+    acknowledged_key(session,"tab",action)
     acknowledged_key(session,"g",action)
     logical=shot("reader-logical-line-list")
     expect(logical,0,"LOGICAL LINES")
@@ -4956,6 +5123,22 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     query_digit_key(session, "9")
     verify_text_pixels(shot("no-match"), "search-files", "NO COMMAND MATCH", (0, -80))
     acknowledged_key(session, "backspace", query_ack)
+    # An overflowing command cannot select the previously unique route.
+    for key in (*"visibility", *("spc",) * 6, "x"):
+        if key == "spc":
+            session.drain_serial(0.1)
+        acknowledged_key(session, key, query_ack)
+    rejected = shot("query-overflow")
+    verify_text_pixels(rejected, "search-files", "QUERY TOO LONG", (0, -80))
+    verify_text_pixels(rejected, "search-files", "BACKSPACE TO FIX", (0, -61))
+    verify_text_pixels(rejected, "palette-overflow-hint", "BS FIX")
+    acknowledged_key(session, "ret", selected)
+    verify_text_pixels(shot("query-overflow-enter"), "settings-title", "COMMAND PALETTE", (0, -35))
+    click(park, (100, height - 210))
+    verify_text_pixels(shot("query-overflow-pointer"), "settings-title", "COMMAND PALETTE", (0, -35))
+    acknowledged_key(session, "backspace", query_ack)
+    verify_text_pixels(shot("query-overflow-recovered"), "palette-visibility-result", "WINDOW VISIBILITY")
+    click(park, (260, height - 273))
     for char in "resolution":
         acknowledged_key(session, char, query_ack)
     alias = shot("alias")
@@ -5032,6 +5215,45 @@ def exercise_app_command_palette_search(session: QemuSession, folder: Path, size
     preview=shot("help-hindi-apps-preview")
     verify_text_pixels(preview,"launcher-title","APPS")
     verify_hindi_apps_files(preview)
+    acknowledged_key(session,"s","desktop Apps search opened")
+    bilingual=shot("help-hindi-search-all")
+    verify_text_pixels(bilingual,"search-title","APP SEARCH")
+    verify_text_pixels(bilingual,"search-files","FILES")
+    verify_text_pixels(bilingual,"search-terminal","TERMINAL")
+    verify_text_pixels(bilingual,"search-notes","NOTES")
+    verify_hindi_search_rows(bilingual,("FILES","TERMINAL","NOTES"))
+    for char in "journal":acknowledged_key(session,char,query_ack)
+    packed=shot("help-hindi-search-packed")
+    verify_text_pixels(packed,"app-search-count","1 APP ")
+    verify_text_pixels(packed,"search-files","NOTES")
+    verify_hindi_search_rows(packed,("NOTES",))
+    click(park,(260,height-240))
+    verify_text_pixels(shot("help-hindi-command-open"),"settings-title","COMMAND PALETTE",(0,-35))
+    for char in "journal":acknowledged_key(session,char,query_ack)
+    command=shot("help-hindi-command-result")
+    verify_text_pixels(command,"hindi-command-english","OPEN NOTES")
+    verify_text_pixels(command,"hindi-command-category","APP")
+    verify_hindi_command_rows(command,("NOTES",))
+    click(park,(285,height-57)) # Review mode; no app activation.
+    click(park,(100,height-210))
+    review=shot("help-hindi-command-review")
+    verify_text_pixels(review,"settings-title","COMMAND REVIEW",(0,-35))
+    verify_text_pixels(review,"search-query","OPEN NOTES",(0,-81))
+    verify_hindi_review(review,"NOTES")
+    acknowledged_key(session,"ret",selected)
+    verify_text_pixels(shot("help-hindi-review-inert"),"settings-title","COMMAND REVIEW",(0,-35))
+    click(park,(100,height-80))
+    returned=shot("help-hindi-review-return")
+    verify_text_pixels(returned,"settings-title","REVIEW RESULTS",(0,-35))
+    verify_hindi_command_rows(returned,("NOTES",))
+    click(park,(285,height-57)) # Restore direct mode without selecting.
+    click(park,(90,height-273))
+    restored=shot("help-hindi-command-return")
+    verify_text_pixels(restored,"search-title","APP SEARCH")
+    verify_text_pixels(restored,"search-files","NOTES")
+    verify_hindi_search_rows(restored,("NOTES",))
+    click(park,(100,height-202))
+    verify_text_pixels(shot("help-hindi-search-back"),"launcher-title","APPS")
     acknowledged_key(session,"a","R031.1 application launcher CLOSED")
     acknowledged_key(session,"1","R031.1 user switched to Files app")
     verify_hindi_title(shot("help-hindi-files-title"),"FILES",enabled=True)
@@ -6649,6 +6871,59 @@ def exercise_native_utility_views(session: QemuSession, folder: Path, size: tupl
         verify_text_pixels(operations,"converter-bit-position",label,(0,254-offset))
     enter_utility("x","9")
     verify_text_pixels(shot("converter-bit-operations-inert"),"converter-bit-position","80000001",(0,23))
+    # Ordinary unsigned conversion owns only its local value. Set/Clear/
+    # Flip are separate explicit edit reviews with a single recovery point.
+    click(utility_park,(100,height-62))
+    edit=shot("converter-bit-edit")
+    verify_text_pixels(edit,"converter-bit-edit","EDIT LOCAL BIT")
+    verify_text_pixels(edit,"converter-bit-edit","BIT POSITION 31",(0,23))
+    verify_text_pixels(edit,"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(190,height-144))
+    pending=shot("converter-bit-edit-preview")
+    for offset,label in ((254,"REVIEW BIT EDIT"),(231,"CLEAR BIT"),(208,"BIT 31 CURRENT HEX"),
+                         (185,"80000001"),(162,"PROPOSED HEX"),(139,"1")):
+        verify_text_pixels(pending,"converter-bit-edit",label,(0,254-offset))
+    enter_utility("9","x")
+    verify_text_pixels(shot("converter-bit-edit-inert"),"converter-bit-edit","80000001",(0,69))
+    press("ret",selected) # Cancel is initially focused.
+    verify_text_pixels(shot("converter-bit-edit-cancel"),"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(190,height-144));click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-applied"),"converter-bit-edit","1",(0,69))
+    click(utility_park,(100,height-104))
+    undo=shot("converter-bit-edit-undo")
+    verify_text_pixels(undo,"converter-bit-edit","UNDO BIT EDIT",(0,23))
+    verify_text_pixels(undo,"converter-bit-edit","80000001",(0,115))
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-undone"),"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(100,height-104))
+    redo=shot("converter-bit-edit-redo")
+    verify_text_pixels(redo,"converter-bit-edit","REDO BIT EDIT",(0,23))
+    verify_text_pixels(redo,"converter-bit-edit","1",(0,115))
+    click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-redone"),"converter-bit-edit","1",(0,69))
+    click(utility_park,(100,height-104));click(utility_park,(100,height-62))
+    verify_text_pixels(shot("converter-bit-edit-restored"),"converter-bit-edit","80000001",(0,69))
+    click(utility_park,(310,height-62)) # Back to read-only Ops
+    click(utility_park,(227,height-62)) # Inclusive field extraction.
+    one_bit=shot("converter-bit-range-one")
+    verify_text_pixels(one_bit,"converter-bit-range-title","BIT RANGE REVIEW")
+    verify_text_pixels(one_bit,"converter-bit-range-title","LOW 31 HIGH 31 WIDTH 01",(0,23))
+    for delta,value in ((0,"80000000"),(23,"1"),(46,"-1")):
+        verify_text_pixels(one_bit,"converter-bit-range-value",value,(0,delta))
+    click(utility_park,(100,height-124));click(utility_park,(100,height-96))
+    full_word=shot("converter-bit-range-full")
+    verify_text_pixels(full_word,"converter-bit-range-title","LOW 00 HIGH 31 WIDTH 32",(0,23))
+    for delta,value in ((0,"FFFFFFFF"),(23,"2147483649"),(46,"-2147483647")):
+        verify_text_pixels(full_word,"converter-bit-range-value",value,(0,delta))
+    click(utility_park,(270,height-124));click(utility_park,(100,height-62))
+    partial=shot("converter-bit-range-partial")
+    verify_text_pixels(partial,"converter-bit-range-title","LOW 00 HIGH 30 WIDTH 31",(0,23))
+    for delta,value in ((0,"7FFFFFFF"),(23,"1"),(46,"1")):
+        verify_text_pixels(partial,"converter-bit-range-value",value,(0,delta))
+    enter_utility("x","9")
+    verify_text_pixels(shot("converter-bit-range-inert"),"converter-bit-range-value","7FFFFFFF")
+    click(utility_park,(310,height-62))
+    verify_text_pixels(shot("converter-bit-range-return"),"converter-bit-edit","80000001",(0,23))
     click(utility_park,(310,height-62))
     verify_text_pixels(shot("converter-bit-operations-back"),"converter-bit-position","31",(0,23))
     click(utility_park,(100,height-94))
@@ -10887,7 +11162,27 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     preview_range=shot("reader-range-pointer-preview")
                     verify_text_pixels(preview_range,"files-browser-0","MARK MATCH RANGE")
                     verify_text_pixels(preview_range,"files-browser-4","NEW 1 TO 2")
-                    verify_text_pixels(preview_range,"files-browser-6","MARK            CANCEL")
+                    verify_text_pixels(preview_range,"files-browser-6","MARK    I VIEW  CANCEL")
+                    for dx,right,name,column,value in (
+                        (115,False,"hex",0,"MATCH HEX PREVIEW"),
+                        (35,False,"decimal",0,"MATCH DECIMAL VIEW"),
+                        (115,False,"crc",0,"MATCH CRC32"),
+                        (16*12+30,True,"crc-back",0,"MATCH DECIMAL VIEW"),
+                        (16*12+30,True,"back",0,"MARK MATCH RANGE"),
+                    ):
+                        point=(rx+dx,ry+7);move_pointer(session,center,point);start=len(session.output)
+                        pointer_button(session,point,1)
+                        session.until("desktop Files Reader action acknowledged" if right else
+                                      "desktop Files Reader tool acknowledged",20,since=start)
+                        pointer_button(session,point,0);move_pointer(session,point,center)
+                        screen=shot("reader-match-content-pointer-"+name)
+                        verify_text_pixels(screen,"files-browser-"+str(column),value)
+                        if name=="hex":verify_text_pixels(screen,"files-browser-2","1: 62 63")
+                        elif name in ("decimal","crc-back"):verify_text_pixels(screen,"files-browser-2","1: 98 99")
+                        elif name=="crc":
+                            verify_text_pixels(screen,"files-browser-2","CRC32 C2A92B38")
+                            verify_text_pixels(screen,"files-browser-3","SPAN 1 TO 2")
+                        else:verify_text_pixels(screen,"files-browser-4","NEW 1 TO 2")
                     point=(rx+16*12+30,ry+7);move_pointer(session,center,point);start=len(session.output)
                     pointer_button(session,point,1)
                     session.until("desktop Files Reader action acknowledged",20,since=start)
@@ -11110,7 +11405,14 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     reader_click(9*12+8)
                     mark=shot("reader-pointer-byte-mark")
                     verify_text_pixels(mark,"files-browser-4","NEW 1 TO 1")
-                    verify_text_pixels(mark,"files-browser-6","MARK            BACK")
+                    verify_text_pixels(mark,"files-browser-6","MARK   R RUN    BACK")
+                    reader_click(9*12+8)
+                    run=shot("reader-pointer-byte-run")
+                    verify_text_pixels(run,"files-browser-0","MARK BYTE RUN")
+                    verify_text_pixels(run,"files-browser-4","NEW 1 TO 1")
+                    verify_text_pixels(run,"files-browser-6","MARK   B BYTE   BACK")
+                    reader_click(9*12+8)
+                    verify_text_pixels(shot("reader-pointer-byte-run-returned"),"files-browser-0","MARK BYTE RANGE")
                     reader_click(16*12+30,True)
                     verify_text_pixels(shot("reader-pointer-byte-mark-cancel"),"files-browser-0","BYTE OCCURRENCES")
                     reader_click(9*12+8)
@@ -11225,8 +11527,48 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     text_lines=shot("reader-pointer-logical-summary")
                     verify_text_pixels(text_lines,"files-browser-0","READER TEXT LINES")
                     verify_text_pixels(text_lines,"files-browser-1","LINES 1 ROWS 2")
-                    verify_text_pixels(text_lines,"files-browser-4","LONGEST 26 BYTES")
+                    verify_text_pixels(text_lines,"files-browser-4","LONGEST 26B F FILTER")
                     verify_text_pixels(text_lines,"files-browser-6","L LIST G LONG   BACK")
+                    fx,fy,_=text_field_bounds(text_lines,"files-browser-4")
+                    filter_point=(fx+15*12,fy+7)
+                    move_pointer(session,center,filter_point);boundary=len(session.output)
+                    pointer_button(session,filter_point,1)
+                    session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+                    pointer_button(session,filter_point,0);move_pointer(session,filter_point,center)
+                    chooser=shot("reader-pointer-line-filter")
+                    verify_text_pixels(chooser,"files-browser-0","LINE FILTER 1/2")
+                    verify_text_pixels(chooser,"files-browser-3","C CONTENT 1")
+                    fx,fy,_=text_field_bounds(chooser,"files-browser-4");empty_choice=(fx+60,fy+7)
+                    move_pointer(session,center,empty_choice);boundary=len(session.output)
+                    pointer_button(session,empty_choice,1)
+                    session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+                    pointer_button(session,empty_choice,0);move_pointer(session,empty_choice,center)
+                    empty=shot("reader-pointer-line-filter-empty")
+                    verify_text_pixels(empty,"files-browser-0","EMPTY LINES")
+                    verify_text_pixels(empty,"files-browser-6","F FILTER        BACK")
+                    acknowledged_key(session,"ret",action)
+                    verify_text_pixels(shot("reader-pointer-line-filter-empty-inert"),"files-browser-0","EMPTY LINES")
+                    reader_click(30)
+                    chooser=shot("reader-pointer-line-filter-empty-recovery")
+                    verify_text_pixels(chooser,"files-browser-0","LINE FILTER 1/2")
+                    verify_text_pixels(chooser,"files-browser-1","FROM NO LINE")
+                    fx,fy,_=text_field_bounds(chooser,"files-browser-3");choice=(fx+60,fy+7)
+                    move_pointer(session,center,choice);boundary=len(session.output)
+                    pointer_button(session,choice,1)
+                    session.until("desktop Files pointer selection acknowledged",20,since=boundary)
+                    pointer_button(session,choice,0);move_pointer(session,choice,center)
+                    filtered=shot("reader-pointer-line-filter-applied")
+                    verify_text_pixels(filtered,"files-browser-0","CONTENT LINES")
+                    verify_text_pixels(filtered,"files-browser-1","MATCH 1/1 BYTE/LEN")
+                    verify_text_pixels(filtered,"files-browser-2","> 1:0/26 EOF")
+                    acknowledged_key(session,"f",action)
+                    origin=shot("reader-pointer-line-filter-origin");verify_text_pixels(origin,"files-browser-1","FROM LINE 1");verify_text_pixels(origin,"files-browser-5","ACTIVE CONTENT")
+                    reader_click(30)
+                    verify_text_pixels(shot("reader-pointer-line-filter-origin-page"),"files-browser-1","FROM LINE 1")
+                    reader_click(16*12+30,True)
+                    verify_text_pixels(shot("reader-pointer-line-filter-origin-return"),"files-browser-0","CONTENT LINES")
+                    reader_click(16*12+30,True)
+                    verify_text_pixels(shot("reader-pointer-line-filter-return"),"files-browser-0","READER TEXT LINES")
                     reader_click(9*12+8)
                     list_line=shot("reader-pointer-logical-list")
                     verify_text_pixels(list_line,"files-browser-1","LINE 1/1 BYTE/LEN")
@@ -11252,6 +11594,32 @@ def notes_content_limits_boot(qemu: str, iso: Path, ovmf: Path, fixture_tool: Pa
                     verify_text_pixels(review_line,"files-browser-2","OLD START 1")
                     verify_text_pixels(review_line,"files-browser-3","OLD END 22")
                     verify_text_pixels(review_line,"files-browser-4","NEW 0 TO 25")
+                    reader_click(9*12+8)
+                    line_hex=shot("reader-pointer-line-content")
+                    verify_text_pixels(line_hex,"files-browser-0","LINE HEX PREVIEW")
+                    verify_text_pixels(line_hex,"files-browser-1","L1 PAGE 1/2")
+                    verify_text_pixels(line_hex,"files-browser-2","0: 61 62 63 64 65 66")
+                    reader_click(9*12+8)
+                    final_line=shot("reader-pointer-line-content-next")
+                    verify_text_pixels(final_line,"files-browser-1","L1 PAGE 2/2")
+                    verify_text_pixels(final_line,"files-browser-3","24: 79 7A")
+                    reader_click(30)
+                    decimal=shot("reader-pointer-line-content-decimal")
+                    verify_text_pixels(decimal,"files-browser-0","LINE DECIMAL VIEW")
+                    verify_text_pixels(decimal,"files-browser-1","L1 PAGE 2/3")
+                    acknowledged_key(session,"i",action)
+                    crc=shot("reader-pointer-line-content-crc")
+                    verify_text_pixels(crc,"files-browser-0","LINE CRC32")
+                    verify_text_pixels(crc,"files-browser-1","LINE 26 BYTES")
+                    verify_text_pixels(crc,"files-browser-2","CRC32 4C2750BD")
+                    verify_text_pixels(crc,"files-browser-3","SPAN 0 TO 25")
+                    reader_click(16*12+30,True)
+                    verify_text_pixels(shot("reader-pointer-line-content-crc-back"),"files-browser-1","L1 PAGE 2/3")
+                    reader_click(16*12+30,True)
+                    line_back=shot("reader-pointer-line-content-back")
+                    verify_text_pixels(line_back,"files-browser-0","MARK LINE CONTENT")
+                    verify_text_pixels(line_back,"files-browser-2","OLD START 1")
+                    verify_text_pixels(line_back,"files-browser-3","OLD END 22")
                     reader_click(16*12+30,True)
                     verify_text_pixels(shot("reader-pointer-mark-line-cancel"),"files-browser-0","LOGICAL LINES")
                     reader_click(9*12+8);reader_click(30)
@@ -11978,6 +12346,58 @@ def longer_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                 verify_text_pixels(shot("returned-menu"),"terminal","HOME CANVAS NOTES",(0,-58))
                 acknowledged_key(session,"tab")
                 verify_text_pixels(shot("closed"),"terminal","TERMINAL READY N NOTES")
+                if index==2:
+                    # Inspect the exact three trailing spaces of the independently
+                    # persisted copy. Files never writes this read-only cold boot.
+                    action="desktop Files browser action acknowledged"
+                    acknowledged_key(session,"1","R031.1 user switched to Files app")
+                    acknowledged_key(session,"v","desktop Files browser opened")
+                    for k in ("f",*"longcopy","tab"):
+                        if k=="o":session.drain_serial(0.1)
+                        acknowledged_key(session,k,action)
+                    verify_text_pixels(shot("byte-run-file"),"files-browser-2","> FILE LONGCOPY")
+                    acknowledged_key(session,"o",action)
+                    verify_text_pixels(shot("byte-run-reader"),"files-browser-1","LONGCOPY")
+                    start_run=len(session.output)
+                    for k in ("s","f","w","tab","i","o","e","m"):
+                        acknowledged_key(session,k,action)
+                    single=shot("byte-run-single")
+                    verify_text_pixels(single,"files-browser-1","BYTE 20 AT 39")
+                    verify_text_pixels(single,"files-browser-4","NEW 39 TO 39")
+                    acknowledged_key(session,"r",action)
+                    run=shot("byte-run-preview")
+                    for row,value in enumerate(("MARK BYTE RUN","BYTE 20 AT 39","OLD START NONE","OLD END NONE",
+                                                "NEW 37 TO 39","3B UP/DN NO WRITE","MARK   B BYTE   BACK")):
+                        verify_text_pixels(run,f"files-browser-{row}",value)
+                    acknowledged_key(session,"tab",action)
+                    cancelled=shot("byte-run-cancel")
+                    verify_text_pixels(cancelled,"files-browser-0","BYTE OCCURRENCES")
+                    verify_text_pixels(cancelled,"files-browser-3","OFFSET 39")
+                    for k in ("m","r","up"):acknowledged_key(session,k,action)
+                    prior=shot("byte-run-prior")
+                    verify_text_pixels(prior,"files-browser-1","BYTE 20 AT 32")
+                    verify_text_pixels(prior,"files-browser-4","NEW 32 TO 32")
+                    acknowledged_key(session,"up",action)
+                    acknowledged_key(session,"up",action)
+                    edge=shot("byte-run-first-clamped")
+                    verify_text_pixels(edge,"files-browser-1","BYTE 20 AT 27")
+                    verify_text_pixels(edge,"files-browser-4","NEW 27 TO 27")
+                    for _ in range(3):acknowledged_key(session,"down",action)
+                    restored=shot("byte-run-last-clamped")
+                    verify_text_pixels(restored,"files-browser-1","BYTE 20 AT 37")
+                    verify_text_pixels(restored,"files-browser-2","OLD START NONE")
+                    verify_text_pixels(restored,"files-browser-4","NEW 37 TO 39")
+                    acknowledged_key(session,"ret",action)
+                    selected=shot("byte-run-marked")
+                    verify_text_pixels(selected,"files-browser-0","READER BYTE RANGE")
+                    verify_text_pixels(selected,"files-browser-1","START 37 END 39")
+                    verify_text_pixels(selected,"files-browser-2","BYTES 3 PRINTABLE 3")
+                    verify_text_pixels(selected,"files-browser-4","BYTE RANGE SELECTED")
+                    if any(marker.encode() in session.output[start_run:] for marker in (NAMED_COMMIT,LARGER_COMMIT)):
+                        raise AssertionError("Files byte-run preview or mark committed storage")
+                    acknowledged_key(session,"tab",action)
+                    acknowledged_key(session,"tab",action)
+                    acknowledged_key(session,"v","desktop Files browser closed")
                 commits=session.output.count(NAMED_COMMIT.encode())
                 if commits != (2 if index==0 else 1 if index==1 else 0):
                     raise AssertionError(f"Unexpected longer-document commit count: {commits}")
@@ -12137,6 +12557,34 @@ def larger_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: P
                     # its selected bytes; it neither reads nor writes storage.
                     local_start=len(session.output)
                     acknowledged_key(session,"up")
+                    acknowledged_key(session,"f")
+                    # The first 20 bytes of the persisted document are a real
+                    # uniquely matching query. An extra printable byte must
+                    # never silently select that otherwise valid prefix.
+                    type_longer_document_text(session,body[:20].decode())
+                    full=shot("find-full-query")
+                    verify_document_text_pixels(full,body[:20].decode(),(0,-38))
+                    verify_text_pixels(full,"terminal","MATCHES 001",(0,-19))
+                    acknowledged_key(session,"x")
+                    rejected=shot("find-overflow")
+                    verify_text_pixels(rejected,"terminal","FIND IN DRAFT",(0,-58))
+                    verify_text_pixels(rejected,"terminal","MAX 20 USE BACKSPACE",(0,-19))
+                    verify_text_pixels(rejected,"terminal","NO REVIEW  TAB BACK")
+                    acknowledged_key(session,"ret")
+                    verify_text_pixels(shot("find-overflow-enter"),"terminal","MAX 20 USE BACKSPACE",(0,-19))
+                    center=(viewport[0]//2,viewport[1]//2)
+                    px,py,_=text_field_bounds(rejected,"terminal")
+                    target=(px+12,py+7)
+                    move_pointer(session,center,target)
+                    pointer_button(session,target,1);pointer_button(session,target,0)
+                    move_pointer(session,target,center)
+                    verify_text_pixels(shot("find-overflow-pointer"),"terminal","MAX 20 USE BACKSPACE",(0,-19))
+                    acknowledged_key(session,"backspace")
+                    recovered=shot("find-overflow-recovered")
+                    verify_document_text_pixels(recovered,body[:20].decode(),(0,-38))
+                    verify_text_pixels(recovered,"terminal","MATCHES 001",(0,-19))
+                    acknowledged_key(session,"tab")
+                    verify_text_pixels(shot("find-overflow-cancelled"),"terminal","TOOLS R013 C01 C COPY",(0,-58))
                     acknowledged_key(session,"f")
                     type_longer_document_text(session,"fifteenletters")
                     acknowledged_key(session,"ret")
@@ -13748,7 +14196,9 @@ def native_preview_repeat(qemu: str, iso: Path, ovmf: Path, disk: Path,
 
 
 def preview_repeat_worker(qemu: str, iso: Path, ovmf: Path, disk: Path,
-                          repeated: Path, original: bytes, log: Path) -> None:
+                          repeated: Path, original: bytes, log: Path,
+                          content_fixture_tool: Path | None = None,
+                          content_artifacts: Path | None = None) -> None:
     # The second process has private serial/monitor sockets, screenshots,
     # disk and log. Keep its exact receipt lines separate until it finishes,
     # preserving the existing combined workflow's grep-based evidence.
@@ -13759,20 +14209,33 @@ def preview_repeat_worker(qemu: str, iso: Path, ovmf: Path, disk: Path,
                 native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
                 print(f"Independent native preview repeat elapsed: {time.monotonic()-began:.2f}s", flush=True)
                 print("Independent native preview repeat PASS", flush=True)
+                if content_fixture_tool is not None:
+                    # The content-limit suite allocates its own fresh selected
+                    # volume; it never uses either healthy persistence disk.
+                    if content_artifacts is None:
+                        raise AssertionError("Missing independent Notes evidence destination")
+                    timed_phase("notes-content-limits",notes_content_limits_boot,
+                                qemu,iso,ovmf,content_fixture_tool,original,content_artifacts)
+                    print("Independent Notes content limits PASS",flush=True)
             except Exception:
                 traceback.print_exc()
                 raise SystemExit(1)
 
 
 def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
-                          artifacts: Path, original: bytes, parallel: bool) -> None:
-    """Run the same three healthy boots; only independent timing may change."""
+                          artifacts: Path, original: bytes, parallel: bool,
+                          content_fixture_tool: Path | None = None) -> None:
+    """Preserve all required boots; only independent timing may change."""
+
     repeated = artifacts / "native-preview-repeat"
     if not parallel:
         primary_healthy_boots(qemu, iso, ovmf, disk, artifacts, original)
         disk.write_bytes(original)
         repeated.mkdir()
         native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
+        if content_fixture_tool is not None:
+            timed_phase("notes-content-limits",notes_content_limits_boot,
+                        qemu,iso,ovmf,content_fixture_tool,original,artifacts)
         return
 
     repeated.mkdir()
@@ -13784,7 +14247,8 @@ def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
     log = repeated / "parallel-guest.log"
     process = multiprocessing.get_context("spawn").Process(
         target=preview_repeat_worker,
-        args=(qemu, iso, ovmf, repeat_disk, repeated, original, log),
+        args=(qemu, iso, ovmf, repeat_disk, repeated, original, log,
+              content_fixture_tool, artifacts if content_fixture_tool is not None else None),
         name="indianos-native-preview-repeat",
     )
     process.start()
@@ -13809,7 +14273,81 @@ def healthy_desktop_boots(qemu: str, iso: Path, ovmf: Path, disk: Path,
     if not log.is_file() or log.read_text(encoding="utf8", errors="replace").splitlines().count(
             "Independent native preview repeat PASS") != 1:
         raise AssertionError("Independent native preview repeat lacks one fresh completion receipt")
+    if content_fixture_tool is not None and log.read_text(encoding="utf8",errors="replace").splitlines().count(
+            "Independent Notes content limits PASS")!=1:
+        raise AssertionError("Independent Notes content limits lacks one fresh completion receipt")
     verify_guard(original, repeat_disk.read_bytes())
+
+
+def isolated_preview_and_content(qemu: str, iso: Path, ovmf: Path, disk: Path,
+                                 artifacts: Path, original: bytes, fixture_tool: Path) -> None:
+    """Same independent full repeat and content-limit matrix, on a separate runner."""
+    repeated = artifacts / "native-preview-repeat"
+    repeated.mkdir()
+    native_preview_repeat(qemu, iso, ovmf, disk, repeated, original)
+    print("Independent native preview repeat PASS", flush=True)
+    timed_phase("notes-content-limits", notes_content_limits_boot,
+                qemu, iso, ovmf, fixture_tool, original, artifacts)
+    print("Independent Notes content limits PASS", flush=True)
+
+
+def larger_document_worker(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
+                           original: bytes, artifacts: Path, revision: str,
+                           viewport: tuple[int,int], log: Path) -> None:
+    # Two distinct suites each allocate their own fresh temporary selected
+    # disk and sockets. Their screenshot and manifest prefixes never overlap.
+    with log.open("x", buffering=1, encoding="utf8") as stream:
+        with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+            try:
+                timed_phase("larger-document-cold-boots",larger_document_cold_boots,
+                            qemu,iso,ovmf,fixture_tool,original,artifacts,revision,viewport)
+                print("Independent larger document suite PASS",flush=True)
+            except Exception:
+                traceback.print_exc()
+                raise SystemExit(1)
+
+
+def native_document_cold_boots(qemu: str, iso: Path, ovmf: Path, fixture_tool: Path,
+                               original: bytes, artifacts: Path, revision: str,
+                               viewport: tuple[int,int], parallel: bool) -> None:
+    """Preserve both required cold-boot suite bodies; overlap only their timing."""
+    common=(qemu,iso,ovmf,fixture_tool,original,artifacts,revision,viewport)
+    longer_manifest=artifacts/"longer-document-manifest.json"
+    larger_manifest=artifacts/"larger-document-manifest.json"
+    if longer_manifest.exists() or larger_manifest.exists():
+        raise AssertionError("Document suites require fresh evidence names")
+    if not parallel:
+        timed_phase("longer-document-cold-boots",longer_document_cold_boots,*common)
+        timed_phase("larger-document-cold-boots",larger_document_cold_boots,*common)
+    else:
+        log=artifacts/"parallel-larger-document.log"
+        process=multiprocessing.get_context("spawn").Process(
+            target=larger_document_worker,args=(*common,log),
+            name="indianos-native-larger-document",
+        )
+        process.start()
+        primary_error=None
+        try:
+            timed_phase("longer-document-cold-boots",longer_document_cold_boots,*common)
+        except Exception as error:
+            primary_error=error
+        finally:
+            process.join()
+            if log.is_file():
+                print(log.read_text(encoding="utf8",errors="replace"),end="",flush=True)
+        if primary_error is not None:
+            if process.exitcode!=0:
+                raise AssertionError(f"Both native document suites failed: {process.exitcode}") from primary_error
+            raise primary_error
+        if process.exitcode!=0:
+            raise AssertionError(f"Independent larger document suite failed: {process.exitcode}")
+        if not log.is_file() or log.read_text(encoding="utf8",errors="replace").splitlines().count(
+                "Independent larger document suite PASS")!=1:
+            raise AssertionError("Independent larger document suite has no fresh completion")
+    # The workflow independently verifies exact revision, viewport, disk
+    # readback and indexed frame hashes/pixels from BOTH manifests afterwards.
+    if not longer_manifest.is_file() or not larger_manifest.is_file():
+        raise AssertionError("Both independent document manifests are required")
 
 
 def main() -> None:
@@ -13835,7 +14373,24 @@ def main() -> None:
     parser.add_argument("--longer-document-revision",
                         help="Run only the separate longer-document cold boot journey at the exact revision")
     parser.add_argument("--longer-document-viewport",choices=("640x480","1280x800"))
+    parser.add_argument("--parallel-document-boots",action="store_true",
+                        help="overlap the independent 40-byte and 256-byte cold-boot suites when resources permit")
+    split = parser.add_mutually_exclusive_group()
+    split.add_argument("--separate-primary-revision",
+                       help="Run full persistence pair and fault matrix; independent preview/content is required in a distinct CI lane")
+    split.add_argument("--independent-preview-revision",
+                       help="Run the unchanged full preview repeat and content limits on a distinct exact-revision runner")
     args = parser.parse_args()
+    split_revision = args.separate_primary_revision or args.independent_preview_revision
+    if split_revision is not None:
+        if (args.unready_compositor_only or args.g5_irq_recovery_revision is not None
+                or args.longer_document_revision is not None or args.longer_document_viewport is not None
+                or args.parallel_document_boots or args.parallel_preview_repeat
+                or not re.fullmatch(r"[0-9a-f]{40}", split_revision)
+                or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != split_revision):
+            parser.error("Split desktop qualification requires an exclusive exact checkout revision")
+        if (args.separate_primary_revision is not None) != (args.shutdown_fixture is not None):
+            parser.error("Split primary requires its shutdown fixture; independent preview does not accept one")
     revision = args.g5_irq_recovery_revision
     longer_revision=args.longer_document_revision
     if longer_revision is not None:
@@ -13845,6 +14400,8 @@ def main() -> None:
             parser.error("Longer document qualification requires an exclusive exact revision and viewport")
     elif args.longer_document_viewport is not None:
         parser.error("Longer document viewport requires its exclusive revision")
+    if args.parallel_document_boots and longer_revision is None:
+        parser.error("parallel document boots requires the exclusive exact document revision")
     if args.parallel_preview_repeat and (args.unready_compositor_only or revision is not None):
         parser.error("parallel preview repeat requires the full normal desktop journey")
     if revision is not None and (args.unready_compositor_only or not re.fullmatch(r"[0-9a-f]{40}", revision)
@@ -13877,12 +14434,15 @@ def main() -> None:
             return
         if longer_revision is not None:
             viewport=tuple(map(int,args.longer_document_viewport.split("x")))
-            timed_phase("longer-document-cold-boots",longer_document_cold_boots,args.qemu,
-                        args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
-                        original,artifacts,longer_revision,viewport)
-            timed_phase("larger-document-cold-boots",larger_document_cold_boots,args.qemu,
-                        args.iso.resolve(),args.ovmf.resolve(),args.fixture_tool.resolve(),
-                        original,artifacts,longer_revision,viewport)
+            parallel=args.parallel_document_boots and can_parallel_preview_repeat()
+            print("Native document schedule: "+("parallel independent suites" if parallel else "sequential"),flush=True)
+            native_document_cold_boots(args.qemu,args.iso.resolve(),args.ovmf.resolve(),
+                                      args.fixture_tool.resolve(),original,artifacts,
+                                      longer_revision,viewport,parallel)
+            return
+        if args.independent_preview_revision is not None:
+            isolated_preview_and_content(args.qemu, args.iso.resolve(), args.ovmf.resolve(),
+                                         disk, artifacts, original, args.fixture_tool.resolve())
             return
         # The shutdown fixture used to fail only after hours of physical
         # desktop testing. Start it with the untouched selected-volume
@@ -13894,17 +14454,16 @@ def main() -> None:
         # Preserve the independent full repeat, including its own disk and
         # screenshots, regardless of scheduling. Only overlap it when an
         # explicitly opted-in runner has spare CPU and memory.
-        parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
-        print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
-                                              else "sequential"), flush=True)
-        # The Notes content fixture is independent of the selected healthy
-        # disk. Qualify its short rejection/Reader journey before the
-        # expensive full physical pair; retain all the same assertions,
-        # fixture, screenshots and deadlines.
-        timed_phase("notes-content-limits", notes_content_limits_boot, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
-                    args.fixture_tool.resolve(), original, artifacts)
-        timed_phase("healthy-and-repeat", healthy_desktop_boots, args.qemu, args.iso.resolve(), args.ovmf.resolve(),
-                              disk, artifacts, original, parallel)
+        if args.separate_primary_revision is not None:
+            print("Healthy desktop schedule: same-disk persistence pair; independent preview/content required in separate CI lane", flush=True)
+            timed_phase("primary-persistence-pair", primary_healthy_boots,
+                        args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts, original)
+        else:
+            parallel = args.parallel_preview_repeat and can_parallel_preview_repeat()
+            print("Healthy desktop schedule: " + ("independent preview repeat parallel" if parallel
+                                                  else "sequential"), flush=True)
+            timed_phase("healthy-repeat-and-content",healthy_desktop_boots,args.qemu,args.iso.resolve(),args.ovmf.resolve(),
+                        disk,artifacts,original,parallel,args.fixture_tool.resolve())
         disk.write_bytes(original)
         timed_phase("abrupt-reboot", abrupt_reboot, args.qemu, args.iso.resolve(), args.ovmf.resolve(), disk, artifacts)
         disk.write_bytes(original)

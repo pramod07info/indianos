@@ -5,23 +5,26 @@ pub(crate) const QUERY_LIMIT:usize=16;
 // semantics. The optional Slint pilot retains its existing append-only input.
 #[cfg(not(feature="slint-about"))]
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
-pub(crate) enum QueryChange{None,Cursor,Text}
+pub(crate) enum QueryChange{None,Cursor,Text,Rejected,Recovered}
 #[cfg(not(feature="slint-about"))]
-pub(crate) fn query_edit(bytes:&mut[u8;QUERY_LIMIT],len:&mut usize,cursor:&mut usize,key:u8)->QueryChange{
+pub(crate) fn query_edit(bytes:&mut[u8;QUERY_LIMIT],len:&mut usize,cursor:&mut usize,rejected:&mut bool,key:u8)->QueryChange{
  let old=*cursor;
  match key{
   b'['=>*cursor=cursor.saturating_sub(1),
   b']'=>*cursor=(*cursor+1).min(*len),
   b'{'=>*cursor=0,
   b'}'=>*cursor=*len,
+  8|127 if *rejected=>{*rejected=false;return QueryChange::Recovered;},
   8|127 if *cursor>0=>{
    bytes.copy_within(*cursor..*len,*cursor-1);
    *cursor-=1;*len-=1;bytes[*len]=0;return QueryChange::Text;
   },
+  b if (b.is_ascii_alphanumeric()||b==b' ')&&*rejected=>return QueryChange::None,
   b if *len<QUERY_LIMIT&&(b.is_ascii_alphanumeric()||b==b' ')=>{
    bytes.copy_within(*cursor..*len,*cursor+1);
    bytes[*cursor]=b.to_ascii_uppercase();*len+=1;*cursor+=1;return QueryChange::Text;
   },
+  b if b.is_ascii_alphanumeric()||b==b' '=>{*rejected=true;return QueryChange::Rejected;},
   _=>return QueryChange::None,
  }
  if old==*cursor{QueryChange::None}else{QueryChange::Cursor}
@@ -197,7 +200,9 @@ pub(crate) struct Palette{
  scope:u8, matching:u8, sort:u8, aliases:bool, before_clear:Option<([u8;QUERY_LIMIT],usize)>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
  #[cfg(not(feature="slint-about"))] before_clear_cursor:usize,
- #[cfg(not(feature="slint-about"))] previous_edit:Option<([u8;QUERY_LIMIT],usize,usize)>,
+ #[cfg(not(feature="slint-about"))] rejected:bool,
+ #[cfg(not(feature="slint-about"))] before_clear_rejected:bool,
+ #[cfg(not(feature="slint-about"))] previous_edit:Option<([u8;QUERY_LIMIT],usize,usize,bool)>,
  #[cfg(not(feature="slint-about"))] edit_undone:bool,
  #[cfg(not(feature="slint-about"))]
  previous_rules:Option<(u8,u8,u8,bool)>,
@@ -212,6 +217,8 @@ impl Palette{
   let mut p=Self{bytes:[0;QUERY_LIMIT],len:0,ranked:[None;INDEX.len()],count:0,page:0,scope:0,matching:0,sort:0,aliases:true,before_clear:None,
    #[cfg(not(feature="slint-about"))] cursor:0,
    #[cfg(not(feature="slint-about"))] before_clear_cursor:0,
+   #[cfg(not(feature="slint-about"))] rejected:false,
+   #[cfg(not(feature="slint-about"))] before_clear_rejected:false,
    #[cfg(not(feature="slint-about"))] previous_edit:None,
    #[cfg(not(feature="slint-about"))] edit_undone:false,
    #[cfg(not(feature="slint-about"))] previous_rules:None,
@@ -261,7 +268,7 @@ impl Palette{
  pub(crate) fn count(&self)->usize{self.count}
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn next_rule_preview(&self,action:Refine)->Option<[u8;15]>{
-  if self.preview.is_some(){return None;}
+  if self.preview.is_some()||self.rejected{return None;}
   let (mut scope,mut matching,mut aliases)=(self.scope,self.matching,self.aliases);
   let label:&[u8]=match action{
    Refine::Scope=>{scope=(scope+1)%3;[b"ALL".as_slice(),b"APPS",b"VIEWS"][scope as usize]},
@@ -280,6 +287,8 @@ impl Palette{
  #[cfg(not(feature="slint-about"))]
  pub(crate) fn cursor(&self)->usize{self.cursor}
  #[cfg(not(feature="slint-about"))]
+ pub(crate) fn rejected(&self)->bool{self.rejected}
+ #[cfg(not(feature="slint-about"))]
  pub(crate) fn place_cursor(&mut self,position:usize){
   if self.preview.is_none(){self.cursor=position.min(self.len);}
  }
@@ -288,12 +297,15 @@ impl Palette{
   {
    if self.preview.is_some(){return;}
    if key==0{
-    if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;}
-    self.bytes.fill(0);self.len=0;self.cursor=0;self.previous_edit=None;self.edit_undone=false;
+    if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;self.before_clear_rejected=self.rejected;}
+    self.bytes.fill(0);self.len=0;self.cursor=0;self.rejected=false;self.previous_edit=None;self.edit_undone=false;
    }else{
-    let prior=(self.bytes,self.len,self.cursor);
-    if query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)!=QueryChange::Text{return;}
-    self.previous_edit=Some(prior);self.edit_undone=false;
+    let prior=(self.bytes,self.len,self.cursor,self.rejected);
+    match query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,&mut self.rejected,key){
+     QueryChange::Text=>{self.previous_edit=Some(prior);self.edit_undone=false;},
+     QueryChange::Rejected|QueryChange::Recovered=>{},
+     _=>return,
+    }
    }
   }
   #[cfg(feature="slint-about")]
@@ -310,6 +322,8 @@ impl Palette{
  }
  fn refresh(&mut self){
   self.ranked.fill(None);self.count=0;
+  #[cfg(not(feature="slint-about"))]
+  if self.rejected{self.relaxation=None;return;}
   for weight in (1..=4).rev(){
    for entry in INDEX{
     #[cfg(feature="slint-about")]
@@ -391,9 +405,9 @@ impl Palette{
    Refine::Alias=>self.aliases=!self.aliases,
    Refine::Word=>{
     #[cfg(not(feature="slint-about"))] {
-     let prior=(self.bytes,self.len,self.cursor);
+     let prior=(self.bytes,self.len,self.cursor,self.rejected);
      query_delete_word(&mut self.bytes,&mut self.len,&mut self.cursor);
-     if (self.bytes,self.len)!= (prior.0,prior.1){self.previous_edit=Some(prior);self.edit_undone=false;}
+     if (self.bytes,self.len)!= (prior.0,prior.1){self.rejected=false;self.previous_edit=Some(prior);self.edit_undone=false;}
     }
     #[cfg(feature="slint-about")]
     {
@@ -410,16 +424,16 @@ impl Palette{
     #[cfg(not(feature="slint-about"))] {
      // Restoring a cleared query from an empty field stays single-use.
      // If a new query is already typed, swap instead of discarding work.
-     let saved_cursor=self.before_clear_cursor;
-     if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;}
-     self.cursor=saved_cursor.min(len);self.previous_edit=None;self.edit_undone=false;
+     let saved_cursor=self.before_clear_cursor;let saved_rejected=self.before_clear_rejected;
+     if self.len>0{self.before_clear=Some((self.bytes,self.len));self.before_clear_cursor=self.cursor;self.before_clear_rejected=self.rejected;}
+     self.cursor=saved_cursor.min(len);self.rejected=saved_rejected;self.previous_edit=None;self.edit_undone=false;
     }
     self.bytes=bytes;self.len=len;
    }else{
     #[cfg(not(feature="slint-about"))]
-    if let Some((bytes,len,cursor))=self.previous_edit{
-     self.previous_edit=Some((self.bytes,self.len,self.cursor));
-     self.bytes=bytes;self.len=len;self.cursor=cursor.min(len);self.edit_undone=!self.edit_undone;
+    if let Some((bytes,len,cursor,rejected))=self.previous_edit{
+     self.previous_edit=Some((self.bytes,self.len,self.cursor,self.rejected));
+     self.bytes=bytes;self.len=len;self.cursor=cursor.min(len);self.rejected=rejected;self.edit_undone=!self.edit_undone;
     }
    }},
    #[cfg(not(feature="slint-about"))]
@@ -659,9 +673,27 @@ mod query_edit_tests{
   assert_eq!(p.query(),b"HELP");assert_eq!(p.cursor(),4);
   p.key(b'{');p.key(8);assert_eq!(p.query(),b"HELP");
   p.key(0);typed(&mut p,b"1234567890123456");p.place_cursor(2);
-  p.key(b'z');assert_eq!(p.query(),b"1234567890123456");assert_eq!(p.cursor(),2);
+  p.key(b'z');assert_eq!(p.query(),b"1234567890123456");assert_eq!(p.cursor(),2);assert!(p.rejected());
+  p.key(8);assert!(!p.rejected());assert_eq!(p.query(),b"1234567890123456");
   p.key(8);p.key(b'z');assert_eq!(p.query(),b"1Z34567890123456");
   assert_eq!(p.cursor(),2);assert!(p.full());
+ }
+ #[test]
+ fn rejected_command_query_cannot_select_a_prefix_and_recovery_preserves_its_guard(){
+  let mut p=Palette::new();typed(&mut p,b"visibility      ");
+  let original=p.single().unwrap();assert_eq!(original.target,Target::WindowVisibility);
+  p.key(b'x');assert!(p.rejected());assert_eq!(p.count(),0);assert!(p.single().is_none());assert!(p.item(0).is_none());assert!(p.select(original).is_none());
+  assert!(p.relaxation().is_none());assert!(p.next_rule_preview(Refine::Scope).is_none());
+  p.refine(Refine::Scope);assert!(p.rejected());assert_eq!(p.count(),0);p.refine(Refine::RecoverRules);
+  p.place_cursor(2);p.key(b'Y');assert_eq!(p.query(),b"VISIBILITY      ");assert_eq!(p.cursor(),2);
+  p.key(0);assert!(!p.rejected());assert!(p.count()>1);
+  p.refine(Refine::UndoClear);assert!(p.rejected());assert_eq!(p.cursor(),2);assert!(p.single().is_none());
+  p.key(8);assert!(!p.rejected());assert_eq!(p.query(),b"VISIBILITY      ");assert_eq!(p.cursor(),2);
+  assert_eq!(p.single(),Some(original));
+  let mut p=Palette::new();typed(&mut p,b"visibility      x");assert!(p.rejected());
+  p.refine(Refine::UndoClear);assert!(!p.rejected());assert_eq!(p.query().len(),15);
+  p.refine(Refine::UndoClear);assert!(p.rejected());assert!(p.single().is_none());
+  p.refine(Refine::Word);assert!(!p.rejected());assert!(p.query().is_empty());
  }
  #[test]
  fn query_swap_preserves_both_carets_rules_and_results_until_explicit_clear(){

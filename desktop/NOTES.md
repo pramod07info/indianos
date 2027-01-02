@@ -70,6 +70,15 @@ existing VFS create transaction, not a two-step touch-and-replace. Opening is
 read-only, and successful saves use the existing Files refresh. Files remains
 read-only and the compositor has no write authority.
 
+For the short Notes Edit Tools, Find, Replace Match and Replace All also
+fail closed on a twenty-first printable character. They display **Max 20
+Use Backspace**, keep the retained input for review, and reject Enter
+until Backspace explicitly acknowledges that input or Tab cancels. An
+overlong replacement cannot produce even a draft mutation preview. A
+second Backspace edits the retained input, and an empty explicitly
+confirmed replacement remains valid. Prior cursor, undo and redo remain
+unchanged when the entry is canceled.
+
 ## Open from the desktop
 
 In the default desktop, choose **Apps → Notes** by mouse or keyboard. You can
@@ -384,3 +393,24 @@ characters. This keeps lowercase and punctuation distinguishable, without
 changing the kernel font, renderer authority, old short Notes glyphs or
 Terminal shell appearance. The independent cold-boot verifier expects
 mixed-case text and punctuation pixels as well as exact persisted bytes.
+
+
+In the 256-byte editor, Tools → Find accepts at most 20 printable ASCII
+characters. A twenty-first printable character displays **Max 20 Use
+Backspace**, blocks Review and selection (including the former pointer
+target), and does not search the silently truncated prefix. Backspace
+first explicitly accepts the retained 20 characters; a second Backspace
+deletes one character. Tab cancels and restores the local cursor and
+draft unchanged. No rejected or canceled query reads or writes storage.
+
+
+The separate exact-revision native Notes QEMU qualification keeps the
+40-byte and 256-byte cold-boot sequences on independent disposable
+volumes with separate sockets and evidence prefixes. The workflow may
+overlap the two sequences when at least three effective runner CPUs and
+the existing memory admission threshold are available. Otherwise it
+executes the same suites sequentially. The original two exact manifests,
+cold-reboot byte comparisons and independent pixel verification remain
+required; a failed worker, missing completion or stale artifact cannot
+pass or trigger a shortened retry. Host scheduling tests prove the
+resource and failure contract, not actual elapsed QEMU speed.

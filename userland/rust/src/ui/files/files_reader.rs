@@ -101,6 +101,8 @@ impl RangeEncoding{
     pub const fn page_bytes(self)->usize{self.row_bytes()*PAGE_ROWS}
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum RangeSource{Marked,Line(usize,lines::LineFilter),Match}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub struct RangeWindow{
     pub page:usize,
     pub pages:usize,
@@ -200,6 +202,21 @@ impl Reader {
     }
     pub fn logical_line(&self,index:usize)->Option<lines::Line>{
         if !self.text{return None;}lines::Lines::new(self.bytes(),self.clipped).nth(index)
+    }
+    fn filtered_lines(&self,filter:lines::LineFilter)->impl Iterator<Item=(usize,lines::Line)>+'_ {
+        let bytes=if self.text{self.bytes()}else{&[]};
+        lines::Lines::new(bytes,self.clipped).enumerate().filter(move|&(_,line)|filter.accepts(line))
+    }
+    pub fn filtered_line(&self,filter:lines::LineFilter,rank:usize)->Option<(usize,lines::Line)>{
+        self.filtered_lines(filter).nth(rank)
+    }
+    pub fn filtered_line_count(&self,filter:lines::LineFilter)->usize{
+        self.filtered_lines(filter).count()
+    }
+    /// Nearest filtered rank to an absolute logical line, stable toward
+    /// the earlier line on equal distance. No selection changes here.
+    pub fn filtered_line_near(&self,filter:lines::LineFilter,index:usize)->usize{
+        self.filtered_lines(filter).enumerate().min_by_key(|&(_, (i,_))|i.abs_diff(index)).map_or(0,|(rank,_)|rank)
     }
     pub fn logical_line_at_location(&self)->usize{
         if !self.text{return 0;}
@@ -377,6 +394,29 @@ impl Reader {
         self.go_to(offset);
         self.tools.anchor = Some(offset);
         self.tools.end = Some(offset);
+        true
+    }
+    pub fn current_occurrence_run(&self) -> Option<(usize, usize)> {
+        let (bytes, start) = self.inspection();
+        self.inspector.current_run(bytes).map(|(first, last)| (start + first, start + last))
+    }
+    /// A matching captured neighbor outside the selected inspection scope
+    /// proves that the preview is scope-limited. A clipped capture ending
+    /// at the run reports uncertainty instead of asserting a complete run.
+    pub fn occurrence_run_boundary(&self, first:usize, last:usize) -> (bool,bool) {
+        let scope=self.inspection_range();
+        let value=self.inspector.selected;
+        let scope_limited=(first==scope.start&&first>0&&self.bytes[first-1]==value)||
+            (last+1==scope.end&&last+1<self.len&&self.bytes[last+1]==value);
+        (scope_limited,self.clipped()&&last+1==self.len)
+    }
+    /// Resolve both endpoints before replacing a range which might also be
+    /// the inspection scope. This only navigates the captured reader bytes.
+    pub fn mark_current_occurrence_run(&mut self) -> bool {
+        let Some((first, last)) = self.current_occurrence_run() else { return false; };
+        self.go_to(first);
+        self.tools.anchor = Some(first);
+        self.tools.end = Some(last);
         true
     }
     pub fn jump_occurrence(&mut self, last: bool) -> bool {
@@ -621,18 +661,49 @@ impl Reader {
     /// Inspect either the exact existing capture or its inclusive marked range.
     /// No lease, read, selection, or range mutation is performed.
     pub fn capture_checksum(&self,range:bool)->Option<CaptureChecksum>{
-        let (start,bytes)=if range{
-            let (a,b)=(self.tools.anchor?,self.tools.end?);
-            let start=a.min(b);let end=a.max(b).checked_add(1)?;
-            (start,self.bytes().get(start..end)?)
-        }else{(0,self.bytes())};
+        if range {self.preview_checksum(RangeSource::Marked)}
+        else{self.checksum_slice(0,self.len)}
+    }
+    /// CRC32 of exactly the reviewed source content, not the current view
+    /// page and not an unrelated marked range. Invalid spans fail closed.
+    pub fn preview_checksum(&self,source:RangeSource)->Option<CaptureChecksum>{
+        let (start,end)=self.preview_bounds(source)?;
+        self.checksum_slice(start,end)
+    }
+    fn checksum_slice(&self,start:usize,end:usize)->Option<CaptureChecksum>{
+        let bytes=self.bytes().get(start..end)?;
         Some(CaptureChecksum{start,len:bytes.len(),crc32:capture_crc32(bytes),clipped:self.clipped})
+    }
+    fn preview_bounds(&self,source:RangeSource)->Option<(usize,usize)>{
+        let (start,end)=match source{
+            RangeSource::Marked=>{
+                let (a,b)=(self.tools.anchor?,self.tools.end?);
+                (a.min(b),a.max(b))
+            }
+            RangeSource::Line(index,_)=>self.logical_line_span(index)?,
+            RangeSource::Match=>self.match_cursor_span()?,
+        };
+        Some((start,end.checked_add(1)?))
     }
     /// A page of complete exact bytes within the existing marked endpoints;
     /// the reader cursor, history and selected range are never moved.
     pub fn range_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
-        let (a,b)=(self.tools.anchor?,self.tools.end?);
-        let start=a.min(b);let end=a.max(b).checked_add(1)?;
+        self.preview_window(RangeSource::Marked,encoding,page)
+    }
+    /// Preview the logical line's captured content, never its terminator.
+    pub fn line_window(&self,index:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        self.preview_window(RangeSource::Line(index,lines::LineFilter::All),encoding,page)
+    }
+    /// Exact captured bytes of the highlighted match, including original
+    /// letter case. Do not commit the search location or alter an old mark.
+    pub fn match_window(&self,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        self.preview_window(RangeSource::Match,encoding,page)
+    }
+    pub fn preview_window(&self,source:RangeSource,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
+        let (start,end)=self.preview_bounds(source)?;
+        self.slice_window(start,end,encoding,page)
+    }
+    fn slice_window(&self,start:usize,end:usize,encoding:RangeEncoding,page:usize)->Option<RangeWindow>{
         let bytes=self.bytes().get(start..end)?;
         let pages=bytes.len().div_ceil(encoding.page_bytes());
         if pages==0{return None;}

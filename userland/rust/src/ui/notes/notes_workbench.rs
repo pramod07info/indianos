@@ -22,6 +22,19 @@ impl Text {
         }
     }
 
+    // Query and replacement entry share explicit overflow acknowledgement.
+    // Unlike the draft's ordinary character editor, no truncated input may
+    // reach a search result or mutation preview.
+    fn edit_review(&mut self, rejected: &mut bool, raw: u8) {
+        if matches!(raw,8|127) {
+            if *rejected { *rejected=false; }
+            else { self.remove(self.len.saturating_sub(1)); }
+        } else if !*rejected {
+            if self.len==MAX_DATA { *rejected=true; }
+            else { self.push(raw); }
+        }
+    }
+
     fn remove(&mut self, at: usize) {
         if at < self.len {
             self.bytes.copy_within(at + 1..self.len, at);
@@ -116,6 +129,7 @@ pub(super) struct Workbench {
     hint: &'static [u8],
     find: Find,
     replacement: Text,
+    input_rejected: bool,
     selection_end: usize,
     selection_return: Option<SelectionReturn>,
     clip: Text,
@@ -193,7 +207,7 @@ impl Workbench {
         Self { page: Page::Edit, text: Text::EMPTY, entry: Text::EMPTY, undo: None,
             redo: None, transform: 0, preview: Text::EMPTY, stats: [[b' '; 22]; 3],
             indicator: [b' '; 22], hint: b"4 KEYS J REVIEW", find: Find::EMPTY,
-            replacement: Text::EMPTY, selection_end: 0, selection_return: None, clip: Text::EMPTY, checkpoint: None, nav_index: 0 }
+            replacement: Text::EMPTY, input_rejected: false, selection_end: 0, selection_return: None, clip: Text::EMPTY, checkpoint: None, nav_index: 0 }
     }
 
     pub(super) fn start(&mut self, bytes: &[u8]) {
@@ -697,6 +711,7 @@ impl Workbench {
     fn end_find(&mut self, jumped: bool) {
         self.find = Find::EMPTY;
         self.replacement = Text::EMPTY;
+        self.input_rejected = false;
         self.preview = Text::EMPTY;
         self.page = Page::Edit;
         self.hint = if jumped { b"CURSOR AT MATCH" } else { b"FIND CANCELED" };
@@ -943,20 +958,16 @@ impl Workbench {
             },
             Page::FindQuery => match raw {
                 b'\t' => self.end_find(false),
-                8 | 127 => {
-                    self.find.query.remove(self.find.query.len.saturating_sub(1));
-                    self.hint = b"ENTER FIND TAB BACK";
+                8 | 127 | 32..=126 => {
+                    self.find.query.edit_review(&mut self.input_rejected, raw);
+                    self.hint = if self.input_rejected { b"MAX 20 USE BACKSPACE" } else { b"ENTER FIND TAB BACK" };
                 }
-                32..=126 if self.find.query.len < MAX_DATA => {
-                    self.find.query.push(raw);
-                    self.hint = b"ENTER FIND TAB BACK";
+                _ if enter && !self.input_rejected => {
+                    if self.find.query.len != 0 {
+                        self.scan_draft();
+                        if self.find.count > 0 { self.hint = b"R ONE A ALL M MATCH"; }
+                    } else { self.hint = b"TYPE SEARCH TEXT FIRST"; }
                 }
-                32..=126 => self.hint = b"SEARCH LIMIT 20 CHARS",
-                _ if enter && self.find.query.len != 0 => {
-                    self.scan_draft();
-                    if self.find.count > 0 { self.hint = b"R ONE A ALL M MATCH"; }
-                }
-                _ if enter => self.hint = b"TYPE SEARCH TEXT FIRST",
                 _ => {}
             },
             Page::MatchInfo => match key {
@@ -1001,6 +1012,7 @@ impl Workbench {
                     self.hint = b"ENTER PREVIEW TAB BACK";
                 }
                 b'e' => {
+                    self.find.count = 0;
                     self.page = Page::FindQuery;
                     self.hint = b"ENTER FIND TAB BACK";
                 }
@@ -1032,19 +1044,15 @@ impl Workbench {
             Page::ReplaceText | Page::ReplaceAllText => match raw {
                 b'\t' => {
                     self.replacement = Text::EMPTY;
+                    self.input_rejected = false;
                     self.page = Page::FindResults;
                     self.hint = b"ENTER JUMP R REPLACE";
                 }
-                8 | 127 => {
-                    self.replacement.remove(self.replacement.len.saturating_sub(1));
-                    self.hint = b"ENTER PREVIEW TAB BACK";
+                8 | 127 | 32..=126 => {
+                    self.replacement.edit_review(&mut self.input_rejected,raw);
+                    self.hint = if self.input_rejected { b"MAX 20 USE BACKSPACE" } else { b"ENTER PREVIEW TAB BACK" };
                 }
-                32..=126 if self.replacement.len < MAX_DATA => {
-                    self.replacement.push(raw);
-                    self.hint = b"ENTER PREVIEW TAB BACK";
-                }
-                32..=126 => self.hint = b"REPLACE LIMIT 20 CHARS",
-                _ if enter => {
+                _ if enter && !self.input_rejected => {
                     if self.page == Page::ReplaceAllText {
                         if let Some((next, count)) = self.replacement_all_preview() {
                             self.preview = next;
@@ -1755,7 +1763,10 @@ mod tests {
         find(&mut b, b"");
         assert_eq!(b.fields()[3], b"TYPE SEARCH TEXT FIRST");
         for &byte in b"12345678901234567890x" { b.key(byte); }
-        assert_eq!(b.fields()[3], b"SEARCH LIMIT 20 CHARS");
+        assert_eq!(b.fields()[3], b"MAX 20 USE BACKSPACE");
+        b.key(b'\r');assert_eq!(b.page,Page::FindQuery);assert_eq!(b.find.offset(),None);
+        b.key(b'y');assert_eq!(b.find.query.len,20);assert!(b.input_rejected);
+        b.key(8);assert!(!b.input_rejected);assert_eq!(b.find.query.len,20);
         b.key(b'\r');
         assert_eq!(b.find.offset(), Some(0));
         b.key(b'\t');
@@ -1764,6 +1775,36 @@ mod tests {
         assert_eq!(b.key(b'\n'), Result::Paint);
         assert_eq!(b.text.cursor, 20);
         assert_eq!(b.text(), b"12345678901234567890");
+    }
+
+    #[test]
+    fn query_edit_and_single_or_all_overflow_cannot_use_a_truncated_prefix() {
+        let original=b"12345678901234567890";
+        for (mode,edit,preview) in [(b'r',Page::ReplaceText,Page::ReplacePreview),
+                                     (b'a',Page::ReplaceAllText,Page::ReplaceAllPreview)] {
+            let mut b=bench(original);
+            b.key(b'h');b.key(b'x');b.key(b'u'); // preserve existing redo
+            let before=(b.text,b.undo,b.redo);
+            find(&mut b,b"1");assert!(b.find.offset().is_some());
+            b.key(b'e');assert_eq!(b.find.offset(),None);
+            b.key(8);
+            for &key in original { b.key(key); }b.key(b'x');b.key(b'\n');
+            assert_eq!(b.page,Page::FindQuery);assert_eq!(b.find.offset(),None);
+            b.key(8);assert_eq!(b.find.query.slice(),original);b.key(b'\n');
+            assert_eq!(b.find.offset(),Some(0));
+            b.key(mode);for _ in 0..20{b.key(b'z');}b.key(b'q');
+            assert_eq!(b.page,edit);assert_eq!(b.fields()[3],b"MAX 20 USE BACKSPACE");
+            assert_eq!(b.replacement.slice(),&[b'z';20]);
+            b.key(b'\n');b.key(b'\n');assert_eq!(b.page,edit);
+            assert_eq!((b.text,b.undo,b.redo),before);
+            b.key(8);assert_eq!(b.replacement.slice(),&[b'z';20]);b.key(b'\n');
+            assert_eq!(b.page,preview);assert_eq!(b.fields()[1],&[b'z';20]);
+            b.key(b'\t');b.key(b'\t');assert_eq!(b.page,Page::FindResults);
+            assert_eq!((b.text,b.undo,b.redo),before);
+            b.key(mode);for _ in 0..21{b.key(b'y');}
+            b.key(b'\t');b.key(mode);assert!(!b.input_rejected);assert!(b.replacement.slice().is_empty());
+            b.key(b'\t');b.key(b'\t');assert_eq!((b.text,b.undo,b.redo),before);
+        }
     }
 
     #[test]

@@ -61,6 +61,35 @@ inclusive content bytes, explicitly excluding LF/CRLF. Tab cancels;
 separate Mark selects that exact line content through the existing Range
 Info tools. Empty lines and stale selections cannot replace an old
 range. A clipped line marks only its captured prefix, labeled as such.
+**I View** opens the exact proposed line content in hexadecimal without
+marking it. X Mode switches to decimal, N/P page through the bytes and
+G/E show the first/last page. Each row retains the absolute capture
+offset; LF/CRLF are excluded, and a clipped capture is labeled. Enter
+does nothing in the preview. Tab or Back restores the same Mark review,
+including its old endpoints, before a separate explicit Mark or Cancel.
+**I CRC** computes CRC32 across the entire exact reviewed content range,
+not only the displayed page; on a single page it is also the middle
+pointer action. The checksum shows the absolute span, byte count and
+capture completeness. Back restores the prior notation and page. CRC32
+is not cryptographic. The preview never reads from storage, changes the
+travel history or writes to a file.
+
+The summary's **F Filter** label (the Longest row) opens a two-page
+chooser with exact captured counts: All, Content, Empty, LF, CRLF, and
+No Break (a final unterminated line or clipped tail). Select a named group
+with its displayed key or row click. Filtered lists show the rank within
+the group, but each visible row retains the original absolute logical
+line number and byte offset. Empty means a complete empty line, not a
+zero-byte partial capture. **C Near** previews the closest eligible line
+to the actual reading position (earlier line wins a tie); **F Filter**
+opens the chooser again, showing the absolute source line when available.
+Cancel/Back returns to exactly the previous filtered rank even after
+paging the chooser; choosing a new filter previews the nearest match to
+that selected absolute line, not to an unrelated reading position. Go and
+Mark still require separate explicit confirmation. Canceling a mark restores the same filtered rank; a group
+without a match never jumps or clears the existing marked range. The
+empty-result footer also provides a visible F Filter pointer action to
+recover directly; Enter remains inert until an actual line is selected.
 
 ## Jump, search options, and byte ranges
 
@@ -88,6 +117,12 @@ byte interval of the current display page; U restores the full captured
 snapshot. This affects both the count and J/K navigation. While a page
 scope is active, Search Options shows both its exact match count and the
 full captured snapshot count using identical case and word-boundary rules.
+In the match list, R Review shows the exact proposed inclusive span.
+**I View** reveals the original captured bytes (including their original
+case) with the shared hexadecimal/decimal preview. X switches notation,
+I CRC checks exactly that captured match without marking it, Enter is inert, and Back restores the proposed Mark review without moving
+the reading position or replacing the old range. An absent or stale match
+has no view or mark action; a separate Mark confirmation is still required.
 
 D opens byte range tools. S records the current starting byte; E records
 the current ending byte after moving to a second location. Tab returns
@@ -151,8 +186,21 @@ between occurrences, G/E reach the edges and never wrap. Previewing does not
 move the Reader, change its range or add to location history. Enter explicitly
 jumps to the selected byte using the existing Reader location route; Tab
 returns to detail without a jump. Reopening begins at the first occurrence.
-No match or empty scope cannot jump. The navigator performs no file reads or
-writes; all offsets refer to the same bounded snapshot.
+No match or empty scope cannot jump. From an occurrence, M reviews a
+single-byte mark. **R Run** (middle footer) switches to an explicit preview
+of the maximal consecutive sequence of that exact byte value within the
+currently selected Snapshot, Page, or Range; it never extends beyond that
+captured scope. The preview labels **Page Edge Run** or **Range Edge Run**
+when the same captured byte continues beyond the selected scope; **Cap
+Limit Run** means the final captured byte may continue outside the capture.
+**Edge+Cap Run** discloses both limitations simultaneously. It does not claim the entire on-disk run. While reviewing a run, Up/Down moves directly between
+distinct runs of the same byte value, skipping all duplicate occurrences
+inside a run and clamping at the first and last runs. **B Byte** switches back. Both previews show the existing
+range and exact proposed absolute endpoints. Tab or Back cancels without
+changing the reading position, range or location history. Separate Enter
+or Mark applies the chosen range and navigates to its first byte. The
+navigator performs no file reads or writes; all offsets refer to the same
+bounded snapshot.
 
 ## Readability
 
@@ -248,3 +296,16 @@ at identical optimization settings. Seven alternating measurements of
 1.19–2.35× on the tested host (Rust 1.96.0 and 1.101.0). These are scoped
 host measurements, not QEMU frame time, kernel throughput, or hardware
 performance claims.
+
+The native reliability journey still requires the complete independent
+Notes-content limits fixture and all earlier physical control checks.
+When the existing preview-repeat resource admission permits two
+concurrent guests, the private repeat worker completes its unchanged
+full boot and then runs the independent fresh Notes-content fixture
+while the main process finishes the original persistence pair. The
+two persistence boots remain sequential on the same selected volume.
+The repeat and content checks use separate disposable disks and retained
+logs/screenshots, with a fresh completion required for both. Without
+sufficient resources, the identical three phases remain sequential.
+Host scheduling tests establish retained work and failure propagation,
+not an elapsed guest or device speed claim.

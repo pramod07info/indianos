@@ -7,7 +7,7 @@ mod files_browser;
 mod files_browser_view;
 #[path="../userland/rust/src/ui/terminal/terminal_fs.rs"]
 mod terminal_fs;
-use files_browser::{Browser,Scope,reader::{Reader,JumpUnit,RangeEncoding,MatchRule,compare::Filter}};
+use files_browser::{Browser,Scope,reader::{Reader,JumpUnit,RangeEncoding,RangeSource,MatchRule,compare::Filter}};
 use files_browser_view::{Field,ListingStatus,Page,extra_fields};
 use std::io::{self,Write};
 fn emit(out:&mut impl Write, fields:[Field;files_browser_view::FIELD_ROWS.len()])->io::Result<()> {
@@ -84,14 +84,14 @@ fn main()->io::Result<()> {
  let binary:Vec<_>=(0..=128u8).collect();
  for bytes in [b"".as_slice(),b"alpha Alpha alphabet alpha\n",b"abcdefghijklmnopqrstuvwxyz",binary.as_slice()]{
   let mut r=Reader::new();r.load(bytes,false);
-  let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderLines,Page::ReaderLineList(0),Page::ReaderLineRange(0),Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
+  let pages=[Page::Reader,Page::ReaderInfo,Page::ReaderLines,Page::ReaderLineList(0,files_browser::reader::lines::LineFilter::All),Page::ReaderLineRange(0,files_browser::reader::lines::LineFilter::All),Page::ReaderHelp,Page::ReaderMore,Page::ReaderJump,
       Page::ReaderTrail(0),Page::ReaderSearch,Page::ReaderSearchRules(0),Page::ReaderSearchRules(1),Page::ReaderSearchRules(2),
       Page::ReaderMatches,Page::ReaderMatchRange,Page::ReaderRange,Page::ReaderChecksum{range:false,from_range:false},
-      Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0),
-      Page::ReaderRangePreview(RangeEncoding::Decimal,0),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
+      Page::ReaderChecksum{range:true,from_range:true},Page::ReaderRangePreview(RangeEncoding::Hex,0,RangeSource::Marked),
+      Page::ReaderRangePreview(RangeEncoding::Decimal,0,RangeSource::Marked),Page::ReaderCompare,Page::ReaderCompareInfo,Page::ReaderCompareChecksum,
       Page::ReaderCompareReplace,Page::ReaderCompareClear,Page::ReaderCompareRun,Page::ReaderCompareHelp,
       Page::ReaderCompareMore,Page::ReaderInspect,Page::ReaderInspectDetail,Page::ReaderInspectOccurrences,
-      Page::ReaderInspectMark,Page::ReaderInspectFilter,Page::ReaderInspectFilterMore,Page::ReaderInspectTotals,
+      Page::ReaderInspectMark,Page::ReaderInspectRun,Page::ReaderInspectFilter,Page::ReaderInspectFilterMore,Page::ReaderInspectTotals,
       Page::ReaderInspectPercent,Page::ReaderInspectHelp];
   for page in pages{emit(&mut out,files_browser_view::reader_fields(&r,page,None,b" "))?;count+=1;}
   if !r.bytes().is_empty(){
@@ -104,7 +104,7 @@ fn main()->io::Result<()> {
    for page in pages{emit(&mut out,files_browser_view::reader_fields(&r,page,None,b" "))?;count+=1;}
    for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
     for page in 0..r.range_window(encoding,0).unwrap().pages{
-     emit(&mut out,files_browser_view::reader_fields(&r,Page::ReaderRangePreview(encoding,page),None,b" "))?;count+=1;
+     emit(&mut out,files_browser_view::reader_fields(&r,Page::ReaderRangePreview(encoding,page,RangeSource::Marked),None,b" "))?;count+=1;
     }
    }
   }
@@ -119,8 +119,32 @@ fn main()->io::Result<()> {
     let total=reader.line_summary().map_or(0,|s|s.lines);
     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLines,None,b" "))?;count+=1;
     for index in 0..=total{
-     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(index),None,b" "))?;count+=1;
-     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index),None,b" "))?;count+=1;
+     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(index,files_browser::reader::lines::LineFilter::All),None,b" "))?;count+=1;
+     emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index,files_browser::reader::lines::LineFilter::All),None,b" "))?;count+=1;
+     for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
+        let pages=reader.line_window(index,encoding,0).map_or(0,|window|window.pages);
+        for page in 0..=pages{
+            let source=RangeSource::Line(index,files_browser::reader::lines::LineFilter::All);
+            for view in [Page::ReaderRangePreview(encoding,page,source),Page::ReaderPreviewChecksum(encoding,page,source)]{
+                emit(&mut out,files_browser_view::reader_fields(&reader,view,None,b" "))?;count+=1;
+            }
+        }
+     }
+    }
+    use files_browser::reader::lines::LineFilter;
+    for group in 0..2{
+        emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineFilter(group,None),None,b" "))?;count+=1;
+    }
+    for filter in [LineFilter::Content,LineFilter::Empty,LineFilter::Lf,LineFilter::CrLf,LineFilter::NoBreak]{
+        for rank in 0..=reader.filtered_line_count(filter){
+            emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineList(rank,filter),None,b" "))?;count+=1;
+            for group in 0..2{
+                emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineFilter(group,Some((rank,filter))),None,b" "))?;count+=1;
+            }
+            if let Some((index,_))=reader.filtered_line(filter,rank){
+                emit(&mut out,files_browser_view::reader_fields(&reader,Page::ReaderLineRange(index,filter),None,b" "))?;count+=1;
+            }
+        }
     }
     for unit in [JumpUnit::Byte,JumpUnit::Row,JumpUnit::Percent,JumpUnit::Line]{
      for digits in [b"0".as_slice(),b"1",b"128",b"0010"]{
@@ -153,6 +177,59 @@ fn main()->io::Result<()> {
        for page in [Page::ReaderSearch,Page::ReaderSearchRules(2),Page::ReaderMatches]{
            emit(&mut out,files_browser_view::reader_fields(&reader,page,None,b" "))?;count+=1;
        }
+    }
+ }
+ // Exact original-case byte views for matching, missing and clipped
+ // captures, under both whole-snapshot and current-page search scopes.
+ for bytes in [b"alpha Alpha ALPHA alphabet\n".as_slice(),b"alpha\0ALPHA",&[b'a';129],b""]{
+    let mut reader=Reader::new();reader.load(bytes,false);
+    for query in [b"a".as_slice(),b"alpha",b"missing"]{
+        reader.clear_query();reader.begin_query();for &key in query{reader.query_key(key);}assert!(reader.finish_query());
+        for case in [false,true]{
+            reader.choose_case(case);
+            for rule in [MatchRule::Anywhere,MatchRule::Word]{
+                reader.change_rule(rule);
+                for scoped in [false,true]{
+                    reader.set_page_scope(scoped);reader.begin_match_list();reader.move_match_cursor(-999);
+                    for _ in 0..reader.matches().max(1){
+                        for encoding in [RangeEncoding::Hex,RangeEncoding::Decimal]{
+                            let pages=reader.match_window(encoding,0).map_or(0,|window|window.pages);
+                            for page in 0..=pages{
+                                for view in [Page::ReaderRangePreview(encoding,page,RangeSource::Match),Page::ReaderPreviewChecksum(encoding,page,RangeSource::Match)]{
+                                    emit(&mut out,files_browser_view::reader_fields(&reader,view,None,b" "))?;count+=1;
+                                }
+                            }
+                        }
+                        reader.move_match_cursor(1);
+                    }
+                }
+            }
+        }
+    }
+ }
+ // Independently retain the exact run-preview fields for every edge
+ // across whole-capture and deliberately clipped selected-range scopes.
+ for bytes in [b"aaabaacaa".as_slice(),&[b'a';129],b"\0\0a\0\0",b""]{
+    let mut reader=Reader::new();reader.load(bytes,false);
+    for range in [false,true]{
+      if range{
+        if bytes.len()<3{continue;}
+        reader.choose_jump(JumpUnit::Byte);reader.digit(b'1');reader.submit_jump();reader.mark_range(false);
+        reader.choose_jump(JumpUnit::Byte);for key in (bytes.len()-2).to_string().bytes(){reader.digit(key);}
+        reader.submit_jump();reader.mark_range(true);
+        assert!(reader.set_inspection_scope(files_browser::reader::inspect::Scope::Range));
+      }
+      for value in [b'a',0,b'z']{
+        reader.inspector.selected=value;reader.inspector.begin_occurrences();
+        for forward in [true,false]{
+          for _ in 0..4{
+            for page in [Page::ReaderInspectOccurrences,Page::ReaderInspectMark,Page::ReaderInspectRun]{
+              emit(&mut out,files_browser_view::reader_fields(&reader,page,None,b" "))?;count+=1;
+            }
+            reader.with_inspector(|m,b|m.step_run(b,forward));
+          }
+        }
+      }
     }
  }
  out.flush()?;

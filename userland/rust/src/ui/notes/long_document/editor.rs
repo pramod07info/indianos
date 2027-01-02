@@ -177,8 +177,13 @@ impl<F:Flow> Editor<F>{
             self.fields.set(1,self.find.query());
             if self.screen==Screen::FindQuery{
                 self.fields.set(0,b"FIND IN DRAFT");
-                let mut label=*b"MATCHES 000";label[8..11].copy_from_slice(&three(count));self.fields.set(2,&label);
-                self.fields.set(3,self.message.unwrap_or(b"ENT REVIEW TAB BACK"));
+                if self.find.rejected(){
+                    self.fields.set(2,b"MAX 20 USE BACKSPACE");
+                    self.fields.set(3,b"NO REVIEW  TAB BACK");
+                }else{
+                    let mut label=*b"MATCHES 000";label[8..11].copy_from_slice(&three(count));self.fields.set(2,&label);
+                    self.fields.set(3,self.message.unwrap_or(b"ENT REVIEW TAB BACK"));
+                }
             }else{
                 let mut title=*b"FIND 000/000";title[5..8].copy_from_slice(&three(self.find.rank(text)));
                 title[9..12].copy_from_slice(&three(count));self.fields.set(0,&title);
@@ -327,7 +332,7 @@ impl<F:Flow> Editor<F>{
             (Screen::Tools,3,6..=10) if self.display_large=>b's',
             (Screen::Tools,3,12..=16) if self.display_large=>b'p',
             (Screen::Tools,3,18..=20) if self.display_large=>b'\t',
-            (Screen::FindQuery,3,0..=9)=>b'\n',
+            (Screen::FindQuery,3,0..=9) if !self.find.rejected()=>b'\n',
             (Screen::FindQuery,3,11..=18)=>b'\t',
             (Screen::FindReview,2,7..=11)=>b'c',
             (Screen::FindReview,2,13..=17)=>b'w',
@@ -447,7 +452,7 @@ impl<F:Flow> Editor<F>{
             },
             Screen::FindQuery=>{
                 if key==b'\t'{self.find=Find::new();self.screen=Screen::Tools;}
-                else if enter{
+                else if enter&&!self.find.rejected(){
                     if self.find.query().is_empty(){self.message=Some(b"TYPE SEARCH TEXT");}
                     else{self.screen=Screen::FindReview;}
                 }else{self.find.edit(key);}
@@ -683,6 +688,27 @@ mod tests{
         assert_eq!(e.bytes(),text);
         assert_eq!(e.selection_masks(),[0,7<<14,0]);
         e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
+    }
+    #[test]
+    fn longer_find_overflow_refuses_keyboard_and_stale_pointer_prefix_selection(){
+        for content in [&[b'a';40][..],&[b'a';256][..]]{
+            let mut e=LargeEditor::open_large(name(),true,content).unwrap();
+            e.key(UP);e.key(b'f');
+            for _ in 0..20{assert_eq!(e.key(b'a'),Action::Paint);}
+            assert_eq!(e.fields()[1],&[b'a';20]);
+            e.key(b'b');assert_eq!(e.fields()[2],b"MAX 20 USE BACKSPACE");
+            assert_eq!(e.fields()[3],b"NO REVIEW  TAB BACK");
+            assert_eq!(e.key(b'\n'),Action::Paint);assert!(!e.pointer_cell(3,1));
+            assert_eq!(e.fields()[0],b"FIND IN DRAFT");
+            assert_eq!(e.selection_masks(),[0;3]);assert_eq!(e.bytes(),content);
+            e.key(b'x');assert_eq!(e.fields()[1],&[b'a';20]);
+            assert!(e.pointer_cell(3,14));assert_eq!(e.fields()[2],b"U UNDO Y REDO F FIND");
+            e.key(b'f');for _ in 0..20{e.key(b'a');}e.key(b'b');e.key(8);
+            assert_eq!(e.fields()[1],&[b'a';20]);assert_eq!(e.fields()[3],b"ENT REVIEW TAB BACK");
+            assert!(e.pointer_cell(3,1));assert_eq!(&e.fields()[0][..8],b"FIND 001");
+            assert!(e.pointer_cell(3,7));assert_eq!(e.fields()[0],b"SEL 000-020 C COPY");
+            assert_eq!(e.bytes(),content);e.key(b'\t');assert_eq!(e.selection_masks(),[0;3]);
+        }
     }
     #[test]
     fn visible_selection_masks_follow_cursor_pages_and_clear_on_cancel(){

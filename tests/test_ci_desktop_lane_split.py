@@ -22,6 +22,7 @@ class DesktopLaneSplit(unittest.TestCase):
         source = WORKFLOW.read_text()
         self.primary = job(source, "normal-desktop-primary-qemu")
         self.storage = job(source, "normal-desktop-storage-qemu")
+        self.preview = job(source, "normal-desktop-independent-preview-qemu")
         self.aggregate = job(source, "normal-desktop-qemu")
 
     def test_exact_checkout_private_media_and_retained_evidence_in_both_lanes(self):
@@ -104,18 +105,45 @@ class DesktopLaneSplit(unittest.TestCase):
         self.assertIn("steps.g6_torn_receipts.outputs.nbdkit", self.storage)
         self.assertIn("--reference-dir build/normal-desktop-artifacts/g6-torn", self.storage)
 
+    def test_independent_preview_is_exact_private_and_has_both_completion_receipts(self):
+        for required in (
+            "persist-credentials: false",
+            "ref: ${{ github.event.pull_request.head.sha || github.sha }}",
+            "tools/verify_ci_sha.py",
+            "bash tools/ci/install-qemu-deps.sh",
+            '--output "$PWD/build/normal-desktop-fixture/volume.raw"',
+            '--selection-output "$PWD/build/normal-desktop-fixture/volume.bin"',
+            'DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin"',
+            '--independent-preview-revision "$EXPECTED_SHA"',
+            "Independent native preview repeat PASS",
+            "Independent Notes content limits PASS",
+            "if: always()",
+            "if-no-files-found: error",
+            "normal-desktop-independent-preview-acceptance-",
+            "build/normal-desktop-logs/",
+            "build/normal-desktop-artifacts/",
+        ):
+            self.assertIn(required, self.preview)
+        self.assertNotIn("download-artifact", self.preview)
+        self.assertNotIn("    needs:", self.preview)
+        self.assertIn('--separate-primary-revision "$EXPECTED_SHA"', self.primary)
+        self.assertNotIn("--parallel-preview-repeat", self.primary)
+        self.assertNotIn("--independent-preview-revision", self.primary)
+        self.assertNotIn("--shutdown-fixture", self.preview)
+
     def test_shared_required_check_fails_closed_for_every_lane_outcome(self):
-        self.assertIn("needs: [normal-desktop-primary-qemu, normal-desktop-storage-qemu]", self.aggregate)
+        self.assertIn("needs: [normal-desktop-primary-qemu, normal-desktop-storage-qemu, normal-desktop-independent-preview-qemu]", self.aggregate)
         self.assertIn("if: always()", self.aggregate)
         self.assertIn("PRIMARY_RESULT: ${{ needs.normal-desktop-primary-qemu.result }}", self.aggregate)
         self.assertIn("STORAGE_RESULT: ${{ needs.normal-desktop-storage-qemu.result }}", self.aggregate)
+        self.assertIn("PREVIEW_RESULT: ${{ needs.normal-desktop-independent-preview-qemu.result }}", self.aggregate)
         script = self.aggregate.split("run: |\n", 1)[1]
         script = "\n".join(line[10:] for line in script.splitlines())
-        for primary, storage in itertools.product(("success", "failure", "cancelled", "skipped", ""), repeat=2):
+        for primary, storage, preview in itertools.product(("success", "failure", "cancelled", "skipped", ""), repeat=3):
             result = subprocess.run(["bash", "-c", script], env={**os.environ,
-                "PRIMARY_RESULT": primary, "STORAGE_RESULT": storage}, capture_output=True)
-            self.assertEqual(result.returncode == 0, primary == storage == "success",
-                             (primary, storage, result.stderr.decode()))
+                "PRIMARY_RESULT": primary, "STORAGE_RESULT": storage, "PREVIEW_RESULT": preview}, capture_output=True)
+            self.assertEqual(result.returncode == 0, primary == storage == preview == "success",
+                             (primary, storage, preview, result.stderr.decode()))
 
 
 if __name__ == "__main__":

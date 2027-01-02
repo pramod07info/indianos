@@ -17,6 +17,14 @@ Search is case-insensitive. Use more than one word to narrow the results, for ex
   motion does not change matching rules, ordering, or the result page.
   Review, Recent and other modal views never edit the underlying query.
   The opt-in Slint About pilot retains the original append-only search.
+- The native query has a 16-character bound. Attempting a seventeenth character
+  displays **Query Too Long / Backspace to Fix**, hides all matches, and prevents
+  keyboard or pointer activation of the truncated prefix. The first Backspace
+  explicitly accepts the retained query without deleting a character. Subsequent
+  Backspace edits normally. Clear and edit recovery retain the rejected state
+  when restoring an overlong query; App Search and parked Commands remain
+  independent. The opt-in Slint pilot retains its existing behavior.
+
 - The palette displays up to four commands per page and shows how many were found. Use **Previous** and **Next** to change pages. Editing a query goes back to page one.
 - Click a result, or press Tab or an arrow to give it focus and then Enter. Enter without a highlighted result runs only a unique match. The focused app remains underneath a Settings view; choosing Files or Terminal switches focus and closes the palette; Open Notes uses the existing protected launcher route.
 
@@ -410,6 +418,29 @@ and focused Bits control. A rejected overflowing digit disables Bits
 until explicitly recovered. Closing or losing authenticated input still
 clears the local converter state.
 
+From Bits → Bytes → Bit Pos → Ops, the ordinary unsigned converter
+also offers **Edit Local Bit**. Set, Clear and Flip preview a change to the
+selected position, with the current hexadecimal word and exact proposed
+word. Setting an already-set bit or clearing an already-cleared bit is
+disabled, and Cancel is initially focused. Only explicit Apply changes
+the converter's temporary word, not a Calculator History record, process
+memory, file, or device. Recover opens an exact Undo or Redo preview for
+the latest meaningful bit edit, including its original bit position.
+Another accepted digit, Delete, Clear, or actual duration conversion
+supersedes that recovery; changing radix or reviewing an edit does not.
+The special signed Calculator History bit inspection remains read-only
+and does not expose Edit Local Bit.
+
+The same Bit Ops page also offers **Range**, including on an immutable
+signed history inspection. Select Low End or High End, then Previous/Next
+or Min/Max to adjust one inclusive endpoint without crossing the other.
+The review shows both indices, width from 1 to 32, the exact mask in the
+original word, extracted unsigned decimal and two's-complement signed
+decimal of precisely that field. For the word 80000001 hex, range 31–31
+has mask 80000000, unsigned 1, signed −1; range 0–30 has mask 7FFFFFFF,
+unsigned and signed 1. Back restores the same bit position and exact
+word; no read, write, edit, or transfer is performed.
+
 In TIME mode, **Days** opens a read-only breakdown of the entered literal
 into total seconds and exact whole days, remaining hours, minutes, and seconds.
 For the maximum unsigned 32-bit value, the breakdown is 49,710 days,
@@ -626,7 +657,20 @@ relative order. The review remains open and nothing launches. A route already
 first or not favorited has no Move First action. Favorites can also be opened
 directly by a committed Favorites dock pin.
 
-The native Hindi Labels command uses the existing view index and explicit command review. Choosing it opens the opt-in pilot only; neither independent session preference (Apps labels and Window Titles) is toggled by search, review, or focus. Search aliases: Hindi, language, Devanagari, pilot, bilingual.
+The native Hindi Labels command uses the existing view index and explicit command review. Choosing it opens the opt-in pilot only; neither independent session preference (Apps labels and Window Titles) is toggled by search, review, or focus. Search aliases: Hindi, language, Devanagari, pilot, bilingual. When the existing Apps bilingual preference is explicitly On, the ordinary
+App Search results also display the corresponding licensed Hindi word
+beside the English Files, Terminal or Notes label. The label moves with the
+actual packed result when filtering, without changing its matcher, target
+or hitbox. The smaller mask fits the short Notes row; the taller rows can
+use the larger mask. Off restores the same English-only result pixels,
+and the separate Window Titles preference is unchanged. The same preference supplies the three app labels in ordinary Commands
+result rows, while retaining the full English Open Files, Open Terminal,
+or Open Notes intent and the separate APP category. The same app labels continue through Recent, Favorites and the command
+review heading, with condensed English text in larger list rows to
+reserve the Hindi and APP category lanes. Non-app routes, actual route
+identities, preview-only behavior and the separate explicit Open action
+are unchanged. Returning to App Search
+preserves the typed query and its bilingual packed result.
 
 Session Changes opens the existing Status Tray read-only activity page; searching, previewing, and opening it do not clear or add shell history. Aliases: desktop history, activity, events.
 

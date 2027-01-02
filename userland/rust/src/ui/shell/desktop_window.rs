@@ -1058,8 +1058,9 @@ const SEARCH_CAPACITY:usize=16;
 #[derive(Clone, Default)]
 struct AppSearch { bytes:[u8;SEARCH_CAPACITY], len:usize, commands:Option<ActionPalette>,
  #[cfg(not(feature="slint-about"))] cursor:usize,
- #[cfg(not(feature="slint-about"))] cleared_query:Option<([u8;SEARCH_CAPACITY],usize,usize)>,
- #[cfg(not(feature="slint-about"))] previous_edit:Option<([u8;SEARCH_CAPACITY],usize,usize)>,
+ #[cfg(not(feature="slint-about"))] rejected:bool,
+ #[cfg(not(feature="slint-about"))] cleared_query:Option<([u8;SEARCH_CAPACITY],usize,usize,bool)>,
+ #[cfg(not(feature="slint-about"))] previous_edit:Option<([u8;SEARCH_CAPACITY],usize,usize,bool)>,
  #[cfg(not(feature="slint-about"))] edit_undone:bool,
  #[cfg(not(feature="slint-about"))] commands_parked:bool,
  #[cfg(not(feature="slint-about"))] recent_open:bool,
@@ -1098,19 +1099,22 @@ impl AppSearch{
    _=>{},
   }
   #[cfg(not(feature="slint-about"))] {
-   let prior=(self.bytes,self.len,self.cursor);
-   if shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,key)==shell_action_index::QueryChange::Text{
-    self.cleared_query=None;self.previous_edit=Some(prior);self.edit_undone=false;
-    self.refresh_query_matches();
+   let prior=(self.bytes,self.len,self.cursor,self.rejected);
+   use shell_action_index::QueryChange;
+   match shell_action_index::query_edit(&mut self.bytes,&mut self.len,&mut self.cursor,&mut self.rejected,key){
+    QueryChange::Text=>{self.cleared_query=None;self.previous_edit=Some(prior);self.edit_undone=false;self.refresh_query_matches();},
+    QueryChange::Rejected|QueryChange::Recovered=>self.refresh_query_matches(),
+    _=>{},
    }
   }
  }
  fn clear_query(&mut self){
   self.bytes.fill(0);self.len=0;
-  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.app_mask=0;self.view_match=false;self.cleared_query=None;self.previous_edit=None;self.edit_undone=false;}
+  #[cfg(not(feature="slint-about"))] {self.cursor=0;self.rejected=false;self.app_mask=0;self.view_match=false;self.cleared_query=None;self.previous_edit=None;self.edit_undone=false;}
  }
  #[cfg(not(feature="slint-about"))]
  fn refresh_query_matches(&mut self){
+  if self.rejected{self.app_mask=0;self.view_match=false;return;}
   self.app_mask=shell_action_index::app_search_mask(self.query());
   self.view_match=shell_action_index::has_view_match(self.query());
  }
@@ -1119,9 +1123,9 @@ impl AppSearch{
  #[cfg(not(feature="slint-about"))]
  fn recover_edit(&mut self){
   if !self.can_recover_edit(){return;}
-  if let Some((bytes,len,cursor))=self.previous_edit{
-   self.previous_edit=Some((self.bytes,self.len,self.cursor));
-   self.bytes=bytes;self.len=len;self.cursor=cursor.min(len);self.edit_undone=!self.edit_undone;
+  if let Some((bytes,len,cursor,rejected))=self.previous_edit{
+   self.previous_edit=Some((self.bytes,self.len,self.cursor,self.rejected));
+   self.bytes=bytes;self.len=len;self.cursor=cursor.min(len);self.rejected=rejected;self.edit_undone=!self.edit_undone;
    self.refresh_query_matches();
   }
  }
@@ -1130,11 +1134,11 @@ impl AppSearch{
  #[cfg(not(feature="slint-about"))]
  fn clear_or_restore_query(&mut self){
   if self.len>0{
-   let snapshot=(self.bytes,self.len,self.cursor);
+   let snapshot=(self.bytes,self.len,self.cursor,self.rejected);
    self.clear_query();
    self.cleared_query=Some(snapshot);
-  }else if let Some((bytes,len,cursor))=self.cleared_query.take(){
-   self.bytes=bytes;self.len=len;self.cursor=cursor;
+  }else if let Some((bytes,len,cursor,rejected))=self.cleared_query.take(){
+   self.bytes=bytes;self.len=len;self.cursor=cursor;self.rejected=rejected;
    self.refresh_query_matches();
   }
  }
@@ -1172,7 +1176,7 @@ impl AppSearch{
  fn visible_mask(&self)->u8{
   // The empty query always exposes all three native app entries. Nonempty
   // query masks are refreshed on input, not for every compositor scanline.
-  if self.len==0{7}else{self.app_mask}
+  if self.rejected{0}else if self.len==0{7}else{self.app_mask}
  }
  #[cfg(feature="slint-about")]
  fn matches(&self,title:&[u8])->bool{
@@ -2098,6 +2102,8 @@ impl Manager{
    if let Some(command)=palette.single(){self.choose_indexed_command(command);}
    return;
   }
+  #[cfg(not(feature="slint-about"))]
+  if search.rejected{return;}
   if search.query()==b"COMMANDS"{self.open_command_palette(true);return;}
   #[cfg(feature="slint-about")]
   let results=[search.shows(1),search.shows(2),search.shows_notes()];
@@ -2715,6 +2721,10 @@ impl Manager{
      desktop_converter::Key::SwapBack=>3,
      desktop_converter::Key::BitOps=>0,
      desktop_converter::Key::BitOpsBack=>5,
+     desktop_converter::Key::BitEditBack=>1,
+     desktop_converter::Key::BitRange=>0,
+     desktop_converter::Key::RangeBack=>self.converter.range_entry(),
+     desktop_converter::Key::BitEdit|desktop_converter::Key::BitChoose(_)|desktop_converter::Key::BitRecover|desktop_converter::Key::BitApply|desktop_converter::Key::BitCancel=>0,
      desktop_converter::Key::BackBytes=>2,
      desktop_converter::Key::BackReview=>self.converter.review_entry(),
      desktop_converter::Key::ComposeDuration=>3,
@@ -4407,7 +4417,9 @@ impl Manager{
        }
       }else{
        let large=self.access_tools.large_labels();
-       dock_quick::fitted_label(&mut r,42,h-249,306,command.label,large,ink);
+       let localized=if self.hindi_label_preview{help::hindi_app_label(command.target)}else{None};
+       dock_quick::fitted_label(&mut r,42,h-249,if localized.is_some(){232}else{306},command.label,large,ink);
+       if let Some(label)=localized{help::draw_hindi_label(&mut r,280,h-249,24,label,false,ink);}
        dock_quick::fitted_label(&mut r,42,h-if large{225}else{218},306,command.effect(),large,ink);
        let match_reason=if self.favorite_open(){b"FAVORITE ROUTE".as_slice()}
         else if self.recent_open(){b"RECENT ROUTE".as_slice()}
@@ -4460,14 +4472,18 @@ impl Manager{
       if large{
        dock_quick::fitted_label(&mut r,42,h-253,if query.is_empty(){306}else{192},if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},true,ink);
       }else{r.text(42,h-249,if query.is_empty(){b"TYPE COMMAND OR KEYWORD"}else{query},ink);}
-      if palette.count()==0{
+      if palette.rejected(){
+       dock_quick::fitted_label(&mut r,42,h-212,306,b"QUERY TOO LONG",large,ink);
+       dock_quick::fitted_label(&mut r,42,h-if large{189}else{193},306,b"BACKSPACE TO FIX",large,ink);
+      }else if palette.count()==0{
        r.text(42,h-212,b"NO COMMAND MATCH",ink);
        if let Some(plan)=palette.relaxation(){
         r.text(42,h-193,&plan.count_label(),ink);
         r.text(42,h-174,plan.label(),ink);
        }else if palette.refined(){r.text(42,h-193,b"EDIT QUERY OR FILTERS",ink);}
       }
-      if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
+      if palette.rejected(){r.text(240,h-249,b"BS FIX",ink);}
+      else if palette.full(){r.text(240,h-249,b"MAX 16",ink);}
       else if !query.is_empty(){r.text(248,h-249,b"[] MOVE",ink);}
       if !query.is_empty(){
        r.fill(41+(search_query_pitch(query.len(),large)*palette.cursor()) as i32,h-if large{231}else{233},3,3,ink);
@@ -4506,7 +4522,17 @@ impl Manager{
       }
       if search.query()!=b"COMMANDS"{r.text(260,h-168,&search.count_label(),ink);}
      }
-     if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
+     #[cfg(not(feature="slint-about"))]
+     let rejected=search.rejected;
+     #[cfg(feature="slint-about")]
+     let rejected=false;
+     if rejected{
+      #[cfg(not(feature="slint-about"))] {
+       let large=self.access_tools.large_labels();
+       dock_quick::fitted_label(&mut r,42,h-132,306,b"QUERY TOO LONG",large,ink);
+       dock_quick::fitted_label(&mut r,42,h-109,306,b"BACKSPACE TO FIX",large,ink);
+      }
+     }else if search.query()==b"COMMANDS"{r.text(42,h-132,b"ENTER TO OPEN",ink);}
      else if !search.shows(1)&&!search.shows(2)&&!search.shows_notes(){
       r.text(42,h-132,b"NO MATCH",ink);
       #[cfg(not(feature="slint-about"))]
@@ -4715,6 +4741,7 @@ impl Manager{
      ||matches!(action,OrganizerAction(Organize::PreviewCascade)
      if self.organizer.placement_preview.is_some_and(|p|matches!(p.preset,PlacementIntent::Cascade))&&self.organizer.proposed_placement(&self.frame).is_some())
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::Mode(mode)) if self.converter.mode()==mode)
+     ||matches!(action,LauncherAction::Converter(desktop_converter::Key::RangeEndpoint(high)) if self.converter.range_high()==Some(high))
      ||matches!(action,LauncherAction::Converter(desktop_converter::Key::DurationPart(field)) if self.converter.duration_field()==Some(field))
      ||matches!(action,LauncherAction::Capacity(desktop_capacity::Key::Unit(unit)) if self.capacity.unit()==unit);
     let indexed=match action{
@@ -4726,8 +4753,15 @@ impl Manager{
      _=>None,
     };
     #[cfg(not(feature="slint-about"))]
+    let hindi_search=mode==2&&self.hindi_label_preview&&self.command_palette().is_none();
+    #[cfg(not(feature="slint-about"))]
+    let hindi_command=if self.hindi_label_preview{
+     indexed.and_then(|command|help::hindi_app_label(command.target))
+    }else{None};
+    #[cfg(not(feature="slint-about"))]
     let label=match action{
      Focus(1) if mode==1&&self.hindi_label_preview=>b"1 FILES".as_slice(),
+     Focus(1) if hindi_search=>b"FILES".as_slice(),
      LauncherAction::Help(help::Action::HindiAppsToggle) if self.hindi_label_preview=>b"APPS: ON".as_slice(),
      LauncherAction::Help(help::Action::HindiTitlesToggle) if self.hindi_title_preview=>b"WINDOW TITLES: ON".as_slice(),
      SearchBack if self.tour_search_return&&self.command_palette().is_none()=>if self.app_search.as_ref().is_some_and(AppSearch::can_recover_edit){b"TOUR".as_slice()}else{b"TO TOUR".as_slice()},
@@ -4793,7 +4827,7 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     if self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_)){
      // Reserve the existing APP/VIEW category column and row hit areas.
-     dock_quick::fitted_label(&mut r,left+10,h-bottom+(rows-21)/2,width-80,label,true,label_ink);
+     dock_quick::fitted_label(&mut r,left+10,h-bottom+(rows-21)/2,width-if hindi_command.is_some(){142}else{80},label,true,label_ink);
     }else if (matches!(action,SettingsBack)&&self.settings.is_some()&&self.settings==self.tour_settings_return)
      ||(matches!(action,SearchBack)&&self.tour_search_return&&self.command_palette().is_none()){
      dock_quick::fitted_label(&mut r,left+10,if large{h-bottom+(rows-21)/2}else{normal_top},width-20,label,large,label_ink);
@@ -4819,7 +4853,8 @@ impl Manager{
     #[cfg(not(feature="slint-about"))]
     let reserved=(matches!(action,Settings(SettingsPage::Home|SettingsPage::About))&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport)))
         ||matches!(action,LauncherAction::CommandRefine(_))
-        ||mode==1&&self.hindi_label_preview&&matches!(action,LauncherAction::Notes);
+        ||mode==1&&self.hindi_label_preview&&matches!(action,LauncherAction::Notes)
+        ||hindi_command.is_some();
     #[cfg(not(feature="slint-about"))]
     if enabled&&!large&&!reserved&&lesson.is_none()&&rows>=22&&!(self.access_tools.large_labels()&&matches!(action,LauncherAction::RecentSlot(_)|LauncherAction::FavoriteSlot(_))){
      let right=left+width-if indexed.is_some(){68}else{8};
@@ -4834,14 +4869,26 @@ impl Manager{
      help::draw_hindi_label(&mut r,if settings{205}else{160},h-bottom,rows,if settings{help::HindiLabel::Settings}else{help::HindiLabel::Files},large,label_ink);
     }
     #[cfg(not(feature="slint-about"))]
-    if mode==1&&self.hindi_label_preview{
+    if (mode==1&&self.hindi_label_preview)||hindi_search{
      let sample=match action{
       Focus(1)=>Some((210,help::HindiLabel::Files)),
       Focus(2)=>Some((240,help::HindiLabel::Terminal)),
       LauncherAction::Notes=>Some((302,help::HindiLabel::Notes)),
       _=>None,
      };
-     if let Some((x,label))=sample{help::draw_hindi_label(&mut r,x,h-bottom,rows,label,self.access_tools.large_labels(),label_ink);}
+     if let Some((x,label))=sample{
+      // Packed Search rows keep the same English identity and hitbox.
+      // Use the established short Hindi raster on a 24px result row;
+      // reserve a distinct lane before the existing trailing icon.
+      help::draw_hindi_label(&mut r,if hindi_search{left+width-90}else{x},h-bottom,rows,label,
+          self.access_tools.large_labels()&&(!hindi_search||rows>=27),label_ink);
+     }
+    }
+    #[cfg(not(feature="slint-about"))]
+    if let Some(label)=hindi_command{
+     // Command rows retain their full English OPEN label and APP category.
+     // The shaped sample owns the separate middle lane, never a hit target.
+     help::draw_hindi_label(&mut r,left+width-132,h-bottom,rows,label,self.access_tools.large_labels()&&rows>=27,label_ink);
     }
     if let Some(command)=indexed{
      r.text(left+width-62,h-bottom+5,command.category,ink);
@@ -5236,6 +5283,18 @@ mod app_search_tests{
   assert_eq!(q.count_label(),*b"1 APP ");
   q.key(b'x');assert_eq!(q.count_label(),*b"0 APPS");
   q.key(8);assert_eq!(q.count_label(),*b"1 APP ");
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
+ fn rejected_native_app_query_never_exposes_truncated_results_even_after_clear_recovery(){
+  let mut q=AppSearch::default();for &key in b"journal         "{q.key(key);}
+  assert_eq!(q.visible_apps(),[false,false,true]);q.key(b'x');assert!(q.rejected);assert_eq!(q.count_label(),*b"0 APPS");
+  assert!(!q.offer_view_search());q.cursor=3;q.key(b'y');assert_eq!(q.cursor,3);assert_eq!(q.query(),b"JOURNAL         ");
+  q.clear_or_restore_query();assert!(!q.rejected);assert_eq!(q.count_label(),*b"3 APPS");
+  q.clear_or_restore_query();assert!(q.rejected);assert_eq!(q.count_label(),*b"0 APPS");assert_eq!(q.cursor,3);
+  q.key(8);assert!(!q.rejected);assert_eq!(q.query(),b"JOURNAL         ");assert_eq!(q.visible_apps(),[false,false,true]);
+  q.key(0);for &key in b"journal         x"{q.key(key);}q.recover_edit();assert!(!q.rejected);assert_eq!(q.query().len(),15);
+  q.recover_edit();assert!(q.rejected);assert_eq!(q.count_label(),*b"0 APPS");q.key(0);assert_eq!(q.count_label(),*b"3 APPS");
  }
  #[test]
  fn search_is_case_insensitive_partial_bounded_and_clearable(){

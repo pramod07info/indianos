@@ -552,6 +552,160 @@ class HealthyBootSchedulingControls(unittest.TestCase):
                     context.assert_not_called()
             return records
 
+    def test_healthy_repeat_and_content_keep_independent_storage_and_propagate_content_failure(self):
+        original=bytes(harness.TOTAL*512)
+        for parallel,content_failure in [(False,False),(True,False),(False,True),(True,True)]:
+            with self.subTest(parallel=parallel,content_failure=content_failure), tempfile.TemporaryDirectory() as d:
+                root=Path(d);disk=root/"selected.raw";artifacts=root/"artifacts"
+                disk.write_bytes(original);artifacts.mkdir();calls=[];processes=[]
+                def fake_boot(qemu,iso,ovmf,volume,folder,index):
+                    repeat=folder.name=="native-preview-repeat"
+                    before=volume.read_bytes();calls.append(("repeat" if repeat else "primary",index,volume))
+                    if index==0:
+                        self.assertEqual(before,original)
+                        altered=bytearray(before);altered[harness.START*512]=2 if repeat else 1
+                        volume.write_bytes(altered)
+                    else:
+                        self.assertEqual(before[harness.START*512],1)
+                def fake_content(qemu,iso,ovmf,tool,initial,destination):
+                    self.assertEqual((qemu,iso,ovmf,tool,initial,destination),
+                                     ("qemu",root/"iso",root/"ovmf",root/"fixture",original,artifacts))
+                    calls.append(("content",0,None))
+                    if content_failure:raise AssertionError("content failed")
+                class FakeProcess:
+                    def __init__(self,target,args,name):
+                        self.target=target;self.args=args;self.exitcode=None;self.joined=False;processes.append(self)
+                    def start(self):
+                        try:self.target(*self.args)
+                        except SystemExit as exc:self.exitcode=exc.code
+                        else:self.exitcode=0
+                    def join(self):self.joined=True
+                with patch.object(harness,"boot",side_effect=fake_boot), \
+                     patch.object(harness,"notes_content_limits_boot",side_effect=fake_content), \
+                     patch.object(harness.multiprocessing,"get_context",return_value=SimpleNamespace(Process=FakeProcess)), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    args=("qemu",root/"iso",root/"ovmf",disk,artifacts,original,parallel,root/"fixture")
+                    if content_failure:
+                        with self.assertRaises(AssertionError):harness.healthy_desktop_boots(*args)
+                    else:harness.healthy_desktop_boots(*args)
+                    expected=[("repeat",0),("content",0),("primary",0),("primary",1)] if parallel else [
+                        ("primary",0),("primary",1),("repeat",0),("content",0)]
+                    self.assertEqual([(name,index) for name,index,_ in calls],expected)
+                    if parallel:
+                        self.assertTrue(processes[0].joined)
+                        self.assertNotEqual(calls[0][2],calls[2][2])
+                        self.assertEqual(calls[2][2],calls[3][2])
+                    self.assertEqual(sum(name=="content" for name,_,_ in calls),1)
+
+    def test_document_suites_retain_exact_arguments_both_manifests_and_required_failures(self):
+        original=bytes(harness.TOTAL*512)
+        revision="a"*40;viewport=(640,480)
+        for parallel, primary_failure, worker_failure, missing_receipt in (
+            (False,False,False,False),(True,False,False,False),(True,True,False,False),
+            (True,False,True,False),(True,True,True,False),(True,False,False,True),
+        ):
+            with self.subTest(parallel=parallel,primary_failure=primary_failure,worker_failure=worker_failure,
+                              missing_receipt=missing_receipt), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory);calls=[];processes=[]
+                args=("qemu",root/"iso",root/"ovmf",root/"fixture",original,root,revision,viewport)
+                def run(name,failure,*received):
+                    self.assertEqual(received,args)
+                    calls.append(name)
+                    if failure:raise AssertionError(name+" failed")
+                    (root/(name+"-document-manifest.json")).write_text(name)
+                class FakeProcess:
+                    def __init__(self,target,args,name):
+                        self.target=target;self.args=args;self.exitcode=None;self.joined=False;processes.append(self)
+                    def start(self):
+                        if missing_receipt:self.exitcode=0;return
+                        try:self.target(*self.args)
+                        except SystemExit as exc:self.exitcode=exc.code
+                        else:self.exitcode=0
+                    def join(self):self.joined=True
+                with patch.object(harness,"longer_document_cold_boots",side_effect=lambda *a:run("longer",primary_failure,*a)), \
+                     patch.object(harness,"larger_document_cold_boots",side_effect=lambda *a:run("larger",worker_failure,*a)), \
+                     patch.object(harness.multiprocessing,"get_context",return_value=SimpleNamespace(Process=FakeProcess)) as context, \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    if primary_failure or worker_failure or missing_receipt:
+                        with self.assertRaises(AssertionError):harness.native_document_cold_boots(*args,parallel)
+                    else:harness.native_document_cold_boots(*args,parallel)
+                    if parallel:
+                        context.assert_called_once_with("spawn");self.assertEqual(len(processes),1);self.assertTrue(processes[0].joined)
+                        self.assertEqual(calls,["longer"] if missing_receipt else ["larger","longer"])
+                    else:
+                        context.assert_not_called();self.assertEqual(calls,["longer","larger"])
+                    # A successful rerun may not accept older evidence.
+                    if not (primary_failure or worker_failure or missing_receipt):
+                        with self.assertRaisesRegex(AssertionError,"fresh evidence"):
+                          harness.native_document_cold_boots(*args,parallel)
+                    self.assertEqual(original,bytes(harness.TOTAL*512))
+
+    def test_document_parallel_flag_is_exclusive_to_exact_revision_mode(self):
+        with patch.object(sys,"argv",["qemu-test","--iso","x","--disk","x","--qemu","qemu","--ovmf","x",
+                                      "--artifact-dir","x","--parallel-document-boots"]), \
+             contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+            harness.main()
+        self.assertEqual(error.exception.code,2)
+
+    def test_isolated_runner_preserves_full_repeat_and_content_and_propagates_failure(self):
+        original = bytes(harness.TOTAL * 512)
+        for failure in (None, "preview", "content"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                disk = root / "selected.raw"
+                artifacts = root / "artifacts"
+                artifacts.mkdir()
+                disk.write_bytes(original)
+                calls = []
+                def repeat(qemu, iso, ovmf, volume, output, initial):
+                    self.assertEqual((qemu, iso, ovmf, volume, output, initial),
+                                     ("qemu", root/"iso", root/"ovmf", disk, artifacts/"native-preview-repeat", original))
+                    self.assertEqual(volume.read_bytes(), original)
+                    self.assertTrue(output.is_dir())
+                    calls.append("preview")
+                    if failure == "preview":
+                        raise AssertionError("preview failed")
+                def content(qemu, iso, ovmf, fixture, initial, output):
+                    self.assertEqual((qemu, iso, ovmf, fixture, initial, output),
+                                     ("qemu", root/"iso", root/"ovmf", root/"fixture", original, artifacts))
+                    calls.append("content")
+                    if failure == "content":
+                        raise AssertionError("content failed")
+                args = ("qemu", root/"iso", root/"ovmf", disk, artifacts, original, root/"fixture")
+                transcript = io.StringIO()
+                with patch.object(harness, "native_preview_repeat", side_effect=repeat), \
+                     patch.object(harness, "notes_content_limits_boot", side_effect=content), \
+                     contextlib.redirect_stdout(transcript):
+                    if failure:
+                        with self.assertRaises(AssertionError):
+                            harness.isolated_preview_and_content(*args)
+                    else:
+                        harness.isolated_preview_and_content(*args)
+                self.assertEqual(calls, ["preview"] if failure == "preview" else ["preview", "content"])
+                self.assertEqual(transcript.getvalue().count("Independent native preview repeat PASS"), int(failure != "preview"))
+                self.assertEqual(transcript.getvalue().count("Independent Notes content limits PASS"), int(failure is None))
+
+    def test_split_modes_reject_ambiguous_or_wrong_revision_before_boot(self):
+        base = ["qemu-test", "--iso", "x", "--disk", "x", "--qemu", "qemu", "--ovmf", "x", "--artifact-dir", "x"]
+        sha = "a" * 40
+        cases = (
+            ["--separate-primary-revision", sha, "--independent-preview-revision", sha],
+            ["--separate-primary-revision", sha],  # missing shutdown fixture
+            ["--independent-preview-revision", sha, "--shutdown-fixture", "x"],
+            ["--independent-preview-revision", sha, "--parallel-preview-repeat"],
+            ["--independent-preview-revision", sha, "--unready-compositor-only"],
+            ["--independent-preview-revision", "b"*40],
+            ["--separate-primary-revision", sha, "--shutdown-fixture", "x", "--longer-document-revision", sha],
+        )
+        for args in cases:
+            with self.subTest(args=args), patch.object(sys, "argv", base+args), \
+                 patch.object(harness.subprocess, "check_output", return_value=sha+"\n"), \
+                 patch.object(harness, "boot") as boot, contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit) as error:
+                harness.main()
+            self.assertEqual(error.exception.code, 2)
+            boot.assert_not_called()
+
     def test_original_sequential_path_keeps_pair_and_fresh_repeat(self):
         calls = self.schedule(False)
         self.assertEqual([(repeat,index) for repeat,index,_,_ in calls],
@@ -1959,7 +2113,8 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 831)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 865)
+            # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
                     ("calculator-history-result","16")]
@@ -2053,6 +2208,17 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-word-half-value"],["32768","8000","1","1","-32768","8000","1","1","16777344","1000080","98304","18000"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-position"],
                 ["BIT POSITION","0","BIT VALUE","1","MASK HEX","1","1","0","2","1","31","1","80000000","SET BIT HEX","80000001","CLEAR BIT HEX","1","FLIP BIT HEX","1","80000001","31","0","1","1"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-edit"],
+                ["EDIT LOCAL BIT","BIT POSITION 31","80000001",
+                 "REVIEW BIT EDIT","CLEAR BIT","BIT 31 CURRENT HEX","80000001","PROPOSED HEX","1",
+                 "80000001","80000001","1","UNDO BIT EDIT","80000001","80000001",
+                 "REDO BIT EDIT","1","1","80000001","80000001"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-range-title"],
+                ["BIT RANGE REVIEW","LOW 31 HIGH 31 WIDTH 01","LOW 00 HIGH 31 WIDTH 32","LOW 00 HIGH 30 WIDTH 31"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-bit-range-value"],
+                ["80000000","1","-1","FFFFFFFF","2147483649","-2147483647","7FFFFFFF","1","1","7FFFFFFF"])
+
+
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
             redo_duration=[("converter-input","4095"),("converter-output","1H 8M 15S"),("converter-status","REDO TO 4815"),
@@ -2196,6 +2362,9 @@ class NormalDesktopControls(unittest.TestCase):
                      patch.object(harness,"verify_query_caret",side_effect=caret), \
                      patch.object(harness,"verify_hindi_files",side_effect=lambda image:checks.append(("hindi-files",))), \
                      patch.object(harness,"verify_hindi_apps_files",side_effect=lambda image:checks.append(("hindi-apps",))), \
+                     patch.object(harness,"verify_hindi_search_rows",side_effect=lambda image,names:checks.append(("hindi-search",names))), \
+                     patch.object(harness,"verify_hindi_command_rows",side_effect=lambda image,names:checks.append(("hindi-command",names))), \
+                     patch.object(harness,"verify_hindi_review",side_effect=lambda image,name:checks.append(("hindi-review",name))), \
                      patch.object(harness,"verify_hindi_title",side_effect=lambda image,app,enabled:checks.append(("hindi-title",app,enabled))), \
                      patch.object(harness,"verify_hindi_switcher",side_effect=lambda image,enabled:checks.append(("hindi-switcher",enabled))), \
                      patch.object(harness,"launcher_has_focus",side_effect=focus):
@@ -2208,7 +2377,52 @@ class NormalDesktopControls(unittest.TestCase):
             self.assertEqual(new.actions,old.actions)
             self.assertEqual(new.shots,old.shots)
             self.assertEqual(new_checks,old_checks)
-            self.assertGreater(len(new_checks),50)
+            # Exact overflow evidence must remain in the same physical
+            # sequence with both the original and optimized pointer parks.
+            overflow_checks=[
+                ("text","search-files","QUERY TOO LONG",(0,-80),{}),
+                ("text","search-files","BACKSPACE TO FIX",(0,-61),{}),
+                ("text","palette-overflow-hint","BS FIX",(0,0),{}),
+                ("text","settings-title","COMMAND PALETTE",(0,-35),{}),
+                ("text","settings-title","COMMAND PALETTE",(0,-35),{}),
+                ("text","palette-visibility-result","WINDOW VISIBILITY",(0,0),{}),
+            ]
+            start=new_checks.index(overflow_checks[0])
+            self.assertEqual(new_checks[start:start+len(overflow_checks)],overflow_checks)
+            self.assertEqual(len(new.actions),276)
+            self.assertEqual(len(new_checks),157)
+            bilingual_checks=[
+                ("text","search-title","APP SEARCH",(0,0),{}),
+                ("text","search-files","FILES",(0,0),{}),
+                ("text","search-terminal","TERMINAL",(0,0),{}),
+                ("text","search-notes","NOTES",(0,0),{}),
+                ("hindi-search",("FILES","TERMINAL","NOTES")),
+                ("text","app-search-count","1 APP ",(0,0),{}),
+                ("text","search-files","NOTES",(0,0),{}),
+                ("hindi-search",("NOTES",)),
+                ("text","settings-title","COMMAND PALETTE",(0,-35),{}),
+                ("text","hindi-command-english","OPEN NOTES",(0,0),{}),
+                ("text","hindi-command-category","APP",(0,0),{}),
+                ("hindi-command",("NOTES",)),
+                ("text","settings-title","COMMAND REVIEW",(0,-35),{}),
+                ("text","search-query","OPEN NOTES",(0,-81),{}),
+                ("hindi-review","NOTES"),
+                ("text","settings-title","COMMAND REVIEW",(0,-35),{}),
+                ("text","settings-title","REVIEW RESULTS",(0,-35),{}),
+                ("hindi-command",("NOTES",)),
+                ("text","search-title","APP SEARCH",(0,0),{}),
+                ("text","search-files","NOTES",(0,0),{}),
+                ("hindi-search",("NOTES",)),
+                ("text","launcher-title","APPS",(0,0),{}),
+            ]
+            start=new_checks.index(bilingual_checks[0], new_checks.index(("hindi-apps",)))
+            self.assertEqual(new_checks[start:start+len(bilingual_checks)],bilingual_checks)
+            expected_keys=[("key",key,"desktop Apps search query acknowledged")
+                           for key in (*"visibility", *("spc",)*6,"x")]
+            first=new.actions.index(expected_keys[0],new.actions.index(("digit","9")))
+            self.assertEqual(new.actions[first:first+len(expected_keys)],expected_keys)
+            self.assertEqual(new.actions[first+len(expected_keys)],
+                             ("key","ret","desktop Apps keyboard selection acknowledged"))
             if size==(1280,800):
                 self.assertLess(new.moves,old.moves*0.75)
             else:

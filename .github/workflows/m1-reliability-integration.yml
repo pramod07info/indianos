@@ -142,8 +142,8 @@ jobs:
 
   normal-desktop-primary-qemu:
     runs-on: ubuntu-24.04
-    # Physical input and the associated G2–G5 receipts stay on one runner.
-    # GitHub-hosted jobs have a 360 minute maximum; leave cleanup margin.
+    # Same-media persistence pair and every G2–G5 fault receipt stay together.
+    # The full independent preview and Notes content checks run on another runner.
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
@@ -186,7 +186,7 @@ jobs:
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_files_fields_contract.rs -o build/native-files-fields-lto 2>&1 | tee build/normal-desktop-logs/files-fields-lto-build.log
           build/native-files-fields-baseline > build/native-files-fields-baseline.bin
           build/native-files-fields-lto > build/native-files-fields-lto.bin
-          python3 tools/verify_native_files_fields.py build/native-files-fields-baseline.bin build/native-files-fields-lto.bin --expected-field-sets 44140 | tee build/normal-desktop-logs/files-field-contract.json
+          python3 tools/verify_native_files_fields.py build/native-files-fields-baseline.bin build/native-files-fields-lto.bin --expected-field-sets 51139 | tee build/normal-desktop-logs/files-field-contract.json
           python3 -m unittest discover -s tests -p 'test_native_files_fields_contract.py' -v 2>&1 | tee build/normal-desktop-logs/files-field-contract-tests.log
           # The four-field Notes receipt uses the same strict verified
           # host contract, including exact expected coverage.
@@ -194,7 +194,7 @@ jobs:
           rustc --edition=2021 -C opt-level=z -C lto=fat -C codegen-units=1 tools/native_notes_navigation_contract.rs -o build/native-notes-navigation-lto 2>&1 | tee build/normal-desktop-logs/notes-navigation-lto-build.log
           build/native-notes-navigation-baseline > build/native-notes-navigation-baseline.bin
           build/native-notes-navigation-lto > build/native-notes-navigation-lto.bin
-          python3 tools/verify_native_files_fields.py build/native-notes-navigation-baseline.bin build/native-notes-navigation-lto.bin --expected-field-sets 2656 --fields-per-set 4 | tee build/normal-desktop-logs/notes-navigation-contract.json
+          python3 tools/verify_native_files_fields.py build/native-notes-navigation-baseline.bin build/native-notes-navigation-lto.bin --expected-field-sets 2728 --fields-per-set 4 | tee build/normal-desktop-logs/notes-navigation-contract.json
           cargo test --locked --offline --manifest-path tools/rust/Cargo.toml --features desktop-volume,desktop-fixture --bin indianos-desktop-volume --test desktop_volume_cli 2>&1 | tee build/normal-desktop-logs/volume-tool.log
       - name: Explicitly provision new disposable GPT media with the actual filesystem
         run: |
@@ -220,6 +220,8 @@ jobs:
               --features test-desktop-shutdown-stall
           python3 experiments/slint-panel/check_elf.py build/desktop-shutdown-fixture/x86_64-unknown-none/release/indianos-user --max-pages 128
       - name: Actual physical input, selected GPT reboot, compositor and recovery evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           OVMF_PATH=""
@@ -231,7 +233,7 @@ jobs:
           time python3 -u tools/test_normal_desktop_qemu.py --iso build/normal-desktop/indianos.iso \
             --disk build/normal-desktop-fixture/volume.raw --qemu qemu-system-x86_64 \
             --ovmf "$OVMF_PATH" --artifact-dir build/normal-desktop-artifacts \
-            --parallel-preview-repeat \
+            --separate-primary-revision "$EXPECTED_SHA" \
             --shutdown-fixture build/desktop-shutdown-fixture/x86_64-unknown-none/release/indianos-user \
             2>&1 | tee build/normal-desktop-logs/qemu.log
       # These diagnostics gate milestone acceptance individually, not the
@@ -344,6 +346,67 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: normal-desktop-acceptance-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            build/normal-desktop-logs/
+            build/normal-desktop-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  normal-desktop-independent-preview-qemu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact source revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 tools/verify_ci_sha.py --expected "$EXPECTED_SHA" --observed "$(git rev-parse HEAD)"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-none
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Install disposable GPT and OVMF acceptance dependencies
+        run: |
+          bash tools/ci/install-qemu-deps.sh
+      - name: Explicitly provision new disposable GPT media with the actual filesystem
+        run: |
+          set -euo pipefail
+          mkdir -p build/normal-desktop-fixture build/normal-desktop-logs
+          cargo run --locked --offline --release --manifest-path tools/rust/Cargo.toml --features desktop-fixture --bin indianos-desktop-fixture -- \
+            --output "$PWD/build/normal-desktop-fixture/volume.raw" \
+            --selection-output "$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/fixture.log
+      - name: Build the normal four-service desktop without experimental feature flags
+        run: |
+          set -euo pipefail
+          make desktop-image DESKTOP_BUILD=build/normal-desktop RUST_CORE=1 \
+            DESKTOP_VOLUME_CONFIG="$PWD/build/normal-desktop-fixture/volume.bin" 2>&1 | tee build/normal-desktop-logs/image.log
+      - name: Full independent native preview and Notes content limit evidence
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          OVMF_PATH=""
+          for path in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE_4M.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if test -f "$path"; then OVMF_PATH="$path"; break; fi
+          done
+          test -n "$OVMF_PATH"
+          time python3 -u tools/test_normal_desktop_qemu.py --iso build/normal-desktop/indianos.iso \
+            --disk build/normal-desktop-fixture/volume.raw --qemu qemu-system-x86_64 \
+            --ovmf "$OVMF_PATH" --artifact-dir build/normal-desktop-artifacts \
+            --independent-preview-revision "$EXPECTED_SHA" \
+            2>&1 | tee build/normal-desktop-logs/qemu.log
+          test "$(grep -Fxc 'Independent native preview repeat PASS' build/normal-desktop-logs/qemu.log)" = 1
+          test "$(grep -Fxc 'Independent Notes content limits PASS' build/normal-desktop-logs/qemu.log)" = 1
+      - name: Retain independent real screenshots and serial evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: normal-desktop-independent-preview-acceptance-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             build/normal-desktop-logs/
             build/normal-desktop-artifacts/
@@ -657,16 +720,18 @@ jobs:
   normal-desktop-qemu:
     # Preserve the existing required check name. A failed, skipped or
     # cancelled lane must never yield a green aggregate check.
-    needs: [normal-desktop-primary-qemu, normal-desktop-storage-qemu]
+    needs: [normal-desktop-primary-qemu, normal-desktop-storage-qemu, normal-desktop-independent-preview-qemu]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Verify both desktop QEMU lanes completed successfully
+      - name: Verify all desktop QEMU lanes completed successfully
         env:
           PRIMARY_RESULT: ${{ needs.normal-desktop-primary-qemu.result }}
           STORAGE_RESULT: ${{ needs.normal-desktop-storage-qemu.result }}
+          PREVIEW_RESULT: ${{ needs.normal-desktop-independent-preview-qemu.result }}
         run: |
           set -euo pipefail
           test "$PRIMARY_RESULT" = success
           test "$STORAGE_RESULT" = success
+          test "$PREVIEW_RESULT" = success

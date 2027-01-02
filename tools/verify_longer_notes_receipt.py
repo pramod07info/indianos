@@ -48,6 +48,24 @@ PIXELS = {
 }
 
 
+# The Files viewer inspects the copy's three actual trailing spaces on the
+# third cold boot. These requirements are independent of the guest journey.
+FILE_RUN_PIXELS={
+    "longer-document-cold-3-byte-run-file.ppm": ((2,"> FILE LONGCOPY"),),
+    "longer-document-cold-3-byte-run-reader.ppm": ((1,"LONGCOPY"),),
+    "longer-document-cold-3-byte-run-single.ppm": ((1,"BYTE 20 AT 39"),(4,"NEW 39 TO 39")),
+    "longer-document-cold-3-byte-run-preview.ppm": tuple(enumerate((
+        "MARK BYTE RUN","BYTE 20 AT 39","OLD START NONE","OLD END NONE",
+        "NEW 37 TO 39","3B UP/DN NO WRITE","MARK   B BYTE   BACK"))),
+    "longer-document-cold-3-byte-run-cancel.ppm": ((0,"BYTE OCCURRENCES"),(3,"OFFSET 39")),
+    "longer-document-cold-3-byte-run-prior.ppm": ((1,"BYTE 20 AT 32"),(4,"NEW 32 TO 32")),
+    "longer-document-cold-3-byte-run-first-clamped.ppm": ((1,"BYTE 20 AT 27"),(4,"NEW 27 TO 27")),
+    "longer-document-cold-3-byte-run-last-clamped.ppm": ((1,"BYTE 20 AT 37"),(2,"OLD START NONE"),(4,"NEW 37 TO 39")),
+    "longer-document-cold-3-byte-run-marked.ppm": ((0,"READER BYTE RANGE"),(1,"START 37 END 39"),
+        (2,"BYTES 3 PRINTABLE 3"),(4,"BYTE RANGE SELECTED")),
+}
+
+
 LARGE_PIXELS={
     "larger-document-cold-1-mode.ppm": (("UP 256 BYTE EDITOR",-19,False),),
     "larger-document-cold-1-full-draft.ppm": (("EDIT longdoc C16",-58,True),
@@ -70,6 +88,15 @@ LARGE_PIXELS={
         (">"+LARGER_NOTE_BODY[:20].decode(),-38,True)),
     "larger-document-cold-2-last-row-tools.ppm": (("TOOLS R013 C01 C COPY",-58,False),),
     "larger-document-cold-2-last-row.ppm": ((">"+LARGER_NOTE_BODY[-15:].decode(),-38,True),),
+    "larger-document-cold-2-find-full-query.ppm": ((LARGER_NOTE_BODY[:20].decode(),-38,True),
+        ("MATCHES 001",-19,False)),
+    "larger-document-cold-2-find-overflow.ppm": (("FIND IN DRAFT",-58,False),
+        ("MAX 20 USE BACKSPACE",-19,False),("NO REVIEW  TAB BACK",0,False)),
+    "larger-document-cold-2-find-overflow-enter.ppm": (("MAX 20 USE BACKSPACE",-19,False),),
+    "larger-document-cold-2-find-overflow-pointer.ppm": (("MAX 20 USE BACKSPACE",-19,False),),
+    "larger-document-cold-2-find-overflow-recovered.ppm": ((LARGER_NOTE_BODY[:20].decode(),-38,True),
+        ("MATCHES 001",-19,False)),
+    "larger-document-cold-2-find-overflow-cancelled.ppm": (("TOOLS R013 C01 C COPY",-58,False),),
     "larger-document-cold-2-find-review.ppm": (("FIND 001/001",-58,False),
         ("fifteenletters",-38,True),("AT 241 C OFF W OFF",-19,False)),
     "larger-document-cold-2-find-selected.ppm": (("SEL 241-255 C COPY",-58,False),
@@ -126,6 +153,12 @@ def verify(manifest: Path, revision: str, viewport: str) -> None:
     if not HEX_SHA256.fullmatch(str(result.get("iso_sha256", ""))):
         raise ValueError("missing ISO digest")
     indexed = verify_index(manifest,result,geometry,"longer-document-cold-",PIXELS)
+    if not set(FILE_RUN_PIXELS).issubset(indexed):
+        raise ValueError("missing independent Files byte-run evidence")
+    for name,fields in FILE_RUN_PIXELS.items():
+        frame=parse_ppm(indexed[name])
+        for row,label in fields:
+            verify_text_pixels(frame,f"files-browser-{row}",label)
     disks = []
     for i, body in enumerate((FIRST, SECOND, SECOND), start=1):
         prefix = f"longer-document-cold-{i}"
