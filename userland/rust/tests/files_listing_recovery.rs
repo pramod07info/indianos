@@ -3058,3 +3058,34 @@ fn exact_review_crc_has_own_scope_title_and_one_page_pointer_action(){
     let crc=reader_fields(&r,Page::ReaderPreviewChecksum(RangeEncoding::Hex,4,tail),None,b" ");
     assert_eq!(crc[1].bytes(),b"LINE 128 BYTES");assert_eq!(crc[4].bytes(),b"CAPTURE CLIPPED");
 }
+
+#[test]
+fn native_files_filter_overflow_never_accepts_valid_prefix_or_opens_a_row(){
+ use files_browser::{FilterDraft,FilterEdit};
+ use files_browser_view::rejected_filter_fields;
+ let mut browser=Browser::new();
+ browser.refresh(b"f:abcdefghijklmno\nf:other\n").unwrap();browser.at_edge(true);
+ let original=browser.selected();
+ let mut draft=FilterDraft::begin(&browser);
+ for &key in b"abcdefghijklmno"{assert!(draft.edit(&mut browser,key)==FilterEdit::Continue);}
+ assert_eq!(browser.query(),b"abcdefghijklmno");assert!(!draft.rejected());
+ assert!(draft.edit(&mut browser,b'p')==FilterEdit::Continue);assert!(draft.rejected());
+ for key in [b'Q',b'\n',b'\t',b'Z']{assert!(draft.edit(&mut browser,key)==FilterEdit::Continue);}
+ let rows=rejected_filter_fields(&browser);
+ assert_eq!(rows[0].bytes(),b"FIND REJECTED");
+ assert_eq!(rows[1].bytes(),b"FIND abcdefghijklmno");
+ assert_eq!(rows[2].bytes(),b"MAX 15 CHARACTERS");assert_eq!(rows[3].bytes(),b"NO RESULTS ACCEPTED");
+ assert_eq!(rows[4].bytes(),b" ");assert_eq!(rows[5].bytes(),b" ");
+ assert_eq!(rows[6].bytes(),b"BS RECOVER UP CANCEL");
+ assert!(draft.edit(&mut browser,8)==FilterEdit::Continue);assert!(!draft.rejected());
+ assert_eq!(browser.query(),b"abcdefghijklmno");
+ assert!(draft.edit(&mut browser,b'\n')==FilterEdit::Accepted);
+ assert_eq!(browser.selected().unwrap().name.as_bytes(),b"abcdefghijklmno");
+ let mut cancel=FilterDraft::begin(&browser);cancel.edit(&mut browser,b'z');
+ assert!(cancel.rejected());assert!(cancel.edit(&mut browser,0x10)==FilterEdit::Canceled);
+ assert_eq!(browser.query(),b"abcdefghijklmno");
+ browser.reset_filter();browser.at_edge(true);assert_eq!(browser.selected(),original);
+ let mut second=FilterDraft::begin(&browser);for &key in b"abcdefghijklmnop"{second.edit(&mut browser,key);}
+ assert!(second.edit(&mut browser,0x10)==FilterEdit::Canceled);
+ assert_eq!(browser.query(),b"");assert_eq!(browser.selected(),original);
+}
