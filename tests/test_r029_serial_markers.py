@@ -70,6 +70,23 @@ class SerialMarkerTests(unittest.TestCase):
         self.assertEqual(session.output.starts[:3],
                          [0,n-len(QemuSession.FATAL_MARKER)+1,n+len(b"IndianOS: FA")-len(QemuSession.FATAL_MARKER)+1])
 
+    def test_selector_wait_respects_remaining_interval_without_skipping_final_bytes(self):
+        session=object.__new__(QemuSession)
+        session.serial_limit=QemuSession.DEFAULT_SERIAL_LIMIT
+        session.output=bytearray()
+        session.proc=Mock();session.proc.poll.return_value=None
+        session.selector=Mock();session.selector.select.return_value=[(Mock(),None)]
+        with patch("tools.test_r029_desktop_qemu.time.monotonic",
+                   side_effect=[0.0,0.0,0.08,0.1]),patch(
+                   "tools.test_r029_desktop_qemu.os.read",side_effect=[b"prefix ",b"final"]):
+            session.drain_serial(0.1)
+        self.assertEqual(session.output,b"prefix final")
+        waits=[c.args[0] for c in session.selector.select.call_args_list]
+        self.assertEqual(len(waits),2)
+        self.assertAlmostEqual(waits[0],0.08)
+        self.assertAlmostEqual(waits[1],0.02)
+        self.assertAlmostEqual(sum(waits),0.1)
+
     def test_repeated_focus_ack_waits_for_new_guest_output(self):
         marker = "IndianOS: R029 keyboard focused Terminal window"
         session = object.__new__(QemuSession)
