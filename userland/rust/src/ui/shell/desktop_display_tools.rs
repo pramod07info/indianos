@@ -708,6 +708,34 @@ mod tests {
             assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Overlap)));
             assert_eq!(m.launcher_focus,Some(1));
             assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
+            m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(2));m.control(b"K\n").unwrap();
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)));assert_eq!(m.launcher_focus,Some(0));
+            let total=u32::from(width)*u32::from(height-90);let used=132975u32;
+            let labels=[(b"AREA PX".as_slice(),total),(b"USED PX",used),(b"FREE PX",total-used),(b"USED PCT",used*100/total)];
+            for large in [false,true]{
+                if large{m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);}
+                for (access,ink) in [(0,0x263550),(HIGH_CONTRAST,0xffffff)]{
+                    m.access=access;
+                    for (i,(label,value)) in labels.into_iter().enumerate(){
+                        let text=value.to_string();
+                        for (x,span,bytes) in [(42usize,144usize,label),(if large{190}else{186},156,text.as_bytes())]{
+                            let off=if large{260-23*i}else{248-25*i};let scale=if large&&bytes.len()*18<=span{3}else{2};let pitch=if bytes.len()*scale*6<=span{scale*6}else{scale*5+1};
+                            for dy in 0..if large{21}else{14}{
+                                let mut actual=vec![0;width as usize];m.render_row(height-off as u16+dy as u16,&mut actual,MASKS,|_,_,_|Some(())).unwrap();
+                                for dx in 0..span{
+                                    let (index,bit)=(dx/pitch,dx%pitch);
+                                    let lit=index<bytes.len()&&bit<5*scale&&super::super::font::glyph(bytes[index])[dy/if large{3}else{2}]&(1<<(4-bit/scale))!=0;
+                                    assert_eq!(actual[x+dx]==ink,lit,"workspace {width} {label:?} {dx},{dy}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            m.control(b"K\n").unwrap();assert!(m.settings==Some(SettingsPage::DisplayTools(Page::Overlap)));assert_eq!(m.launcher_focus,Some(2));
+            let [a,b]=200u16.to_le_bytes();let [c,d]=(height-94).to_le_bytes();for buttons in [1,0]{m.control(&[b'M',a,b,c,d,buttons]).unwrap();}
+            assert!(m.settings==Some(SettingsPage::DisplayTools(Page::WorkspaceUsage)));
+            assert_eq!(m.frame.windows,original);assert_eq!(m.front(),2);
         }
     }
     #[test]
