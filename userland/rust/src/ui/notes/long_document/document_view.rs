@@ -67,6 +67,8 @@ pub(super) fn stream_page(bytes:&[u8],start:usize)->StreamPage{
     }
     page
 }
+#[inline(never)]
+pub(super) fn stream_count(bytes:&[u8])->usize{RowStream::new(bytes).count()}
 pub(super) fn stream_offset(bytes:&[u8],row:usize,column:usize)->Option<usize>{
     let span=RowStream::new(bytes).nth(row)?;
     if column>usize::from(span.end-span.start){return None;}

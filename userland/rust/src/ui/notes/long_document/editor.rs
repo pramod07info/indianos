@@ -2,7 +2,7 @@
 //! existing bounded input codes; no new keyboard or renderer authority.
 use super::{save_flow::{SaveFlow,Phase,ResultState},Name,Request,BODY_LIMIT,NAME_LIMIT};
 use crate::terminal_fs::edit_note_name;
-use super::{draft::BoundedDraft,document_view::{RowStream,locate_direct,stream_page,stream_offset},large_save,large_request::{self,Ids},selection::{Selection,Clipboard},find::Find,navigation::GoTo};
+use super::{draft::BoundedDraft,document_view::{RowStream,locate_direct,stream_page,stream_offset,stream_count},large_save,large_request::{self,Ids},selection::{Selection,Clipboard},find::Find,navigation::GoTo};
 
 pub trait DraftAccess{
     fn bytes(&self)->&[u8];fn cursor(&self)->usize;
@@ -136,7 +136,7 @@ impl<F:Flow> Editor<F>{
         self.view_page=row/2;
     }
     fn change_page(&mut self,key:u8){
-        let count=RowStream::new(self.copy.as_ref().unwrap_or(&self.flow).draft().bytes()).count().div_ceil(2);
+        let count=stream_count(self.copy.as_ref().unwrap_or(&self.flow).draft().bytes()).div_ceil(2);
         self.view_page=if key==UP{self.view_page.saturating_sub(1)}
             else{(self.view_page+1).min(count-1)};
     }
@@ -512,7 +512,7 @@ impl<F:Flow> Editor<F>{
                     else{action=Action::Return;}
                 }else if key==UP&&self.copy.is_none(){self.flow.edit();self.screen=Screen::Edit;}
                 else if key==DOWN{
-                    let pages=RowStream::new(self.copy.as_ref().unwrap_or(&self.flow).draft().bytes()).count().div_ceil(2);
+                    let pages=stream_count(self.copy.as_ref().unwrap_or(&self.flow).draft().bytes()).div_ceil(2);
                     self.view_page=(self.view_page+1)%pages;
                 }
             },
