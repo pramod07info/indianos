@@ -4281,7 +4281,7 @@ impl Manager{
    #[cfg(feature="slint-about")]
    let large_session=false;
    #[cfg(not(feature="slint-about"))]
-   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::Style|StudioPage::Gallery|StudioPage::Recipes|StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary|StudioPage::ContrastDelta));
+   let large_accent=self.access_tools.large_labels()&&self.studio.is_some_and(|s|matches!(s.page,StudioPage::Compare|StudioPage::Style|StudioPage::Gallery|StudioPage::Recipes|StudioPage::RecipeRecovery|StudioPage::RecipeCompare|StudioPage::RecipeTokens|StudioPage::AccentGallery|StudioPage::AccentDetail|StudioPage::StyleHistory|StudioPage::StyleCompare|StudioPage::AppliedHistory|StudioPage::Contrast|StudioPage::ContrastDetail(_)|StudioPage::ContrastSummaryDetail(_,_)|StudioPage::ContrastSummary|StudioPage::ContrastDelta));
    #[cfg(feature="slint-about")] let large_accent=false;
    #[cfg(not(feature="slint-about"))]
    let large_about=self.access_tools.large_labels()&&matches!(self.settings,Some(SettingsPage::About|SettingsPage::AboutScope|SettingsPage::AboutSupport));
@@ -4868,11 +4868,15 @@ impl Manager{
       .and_then(|c|if let LauncherAction::Studio(a)=c.1{Some(a)}else{None});
      studio.render_applied_history(&mut r,h,ink,rgb,self.theme,self.style,focused,large_accent);
     }
+    else if studio.page==StudioPage::Compare&&large_accent{studio.render_large_compare(&mut r,h,ink,rgb);}
     else if studio.page==StudioPage::Style&&large_accent{studio.render_large_style(&mut r,h,ink,rgb);}
     else if studio.page==StudioPage::Gallery&&large_accent{studio.render_large_gallery(&mut r,h,ink,rgb);}
     else if studio.page==StudioPage::Recipes&&large_accent{studio.render_large_recipes(&mut r,h,ink,rgb);}
     else if studio.page==StudioPage::AccentGallery{studio.render_accent_gallery(&mut r,h,ink,rgb,large_accent);}
     else if studio.page==StudioPage::AccentDetail{studio.render_accent_detail(&mut r,h,ink,rgb,self.access&HIGH_CONTRAST!=0,self.access_tools.cool(),large_accent);}
+    else if studio.page==StudioPage::RecipeRecovery&&large_accent{studio.render_large_recipe_recovery(&mut r,h,ink);}
+    else if studio.page==StudioPage::RecipeCompare&&large_accent{studio.render_large_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
+    else if studio.page==StudioPage::RecipeTokens&&large_accent{studio.render_large_recipe_tokens(&mut r,h,ink);}
     else if studio.page==StudioPage::RecipeCompare{studio.render_recipe_compare(&mut r,h,ink,self.theme,self.style,rgb);}
     else if studio.page==StudioPage::RecipeTokens{studio.render_recipe_tokens(&mut r,h,ink);}
     else{studio.render(&mut r,h,ink,rgb);}

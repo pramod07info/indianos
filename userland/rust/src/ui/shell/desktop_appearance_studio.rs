@@ -369,18 +369,23 @@ impl Studio{
  #[cfg(not(feature="slint-about"))]
  pub(super) fn choices_for_access(self,large:bool)->&'static [LauncherChoice]{
   if large{match self.page{
-   Page::Style=>&STYLE_LARGE,Page::Recipes=>&RECIPES_LARGE,Page::Gallery=>if self.dark{&GALLERY_DARK_LARGE}else{&GALLERY_LIGHT_LARGE},Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
+   Page::Compare=>&COMPARE_LARGE,Page::RecipeCompare=>&RECIPE_COMPARE_LARGE,Page::RecipeTokens=>&RECIPE_TOKENS_LARGE,Page::Style=>&STYLE_LARGE,Page::Recipes=>&RECIPES_LARGE,Page::Gallery=>if self.dark{&GALLERY_DARK_LARGE}else{&GALLERY_LIGHT_LARGE},Page::AccentGallery=>&ACCENT_GALLERY_LARGE,Page::StyleHistory=>&STYLE_HISTORY_LARGE,
    Page::AppliedHistory=>&APPLIED_HISTORY_LARGE,Page::Contrast=>&CONTRAST_LARGE,
    Page::StyleCompare=>&STYLE_COMPARE_LARGE,_=>self.choices(),
   }}else{self.choices()}
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_applied_history(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,theme:ShellTheme,style:StyleSpec,focus:Option<Action>,large:bool){
-  use super::dock_quick::fitted_label;
   let (title,target)=if focus==Some(AppliedRedo){(b"REDO TO".as_slice(),self.applied_history.redo)}
    else if focus==Some(AppliedUndo)||self.applied_history.undo.is_some(){(b"UNDO TO".as_slice(),self.applied_history.undo)}
    else{(b"REDO TO".as_slice(),self.applied_history.redo)};
-  for (x,heading,value) in [(42,b"APPLIED".as_slice(),Some(Recipe{theme,style})),(205,title,target)]{
+  Self::render_recipe_columns(row,h,ink,rgb,[(b"APPLIED",Some(Recipe{theme,style})),(title,target)],large);
+  if !large{row.text(42,h-57,if self.applied_preview.is_some(){b"PREVIEW ONLY NO APPLY"}else{b"ENTER APPLIES UNDO/REDO"},ink);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn render_recipe_columns(row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,columns:[(&[u8],Option<Recipe>);2],large:bool){
+  use super::dock_quick::fitted_label;
+  for (x,(heading,value)) in [42,205].into_iter().zip(columns){
    let (title_y,theme_y,accent_y,wall_y,chrome_y,dock_y)=if large{(249,226,203,180,157,134)}else{(249,231,211,190,170,150)};
    fitted_label(row,x,h-title_y,145,heading,large,ink);
    let Some(r)=value else{fitted_label(row,x,h-theme_y,145,b"NONE",large,ink);continue;};
@@ -391,7 +396,29 @@ impl Studio{
    fitted_label(row,x,h-chrome_y,145,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},large,ink);
    fitted_label(row,x,h-dock_y,145,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},large,ink);
   }
-  if !large{row.text(42,h-57,if self.applied_preview.is_some(){b"PREVIEW ONLY NO APPLY"}else{b"ENTER APPLIES UNDO/REDO"},ink);}
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_recipe_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,theme:ShellTheme,style:StyleSpec,rgb:impl Fn(Rgb)->u32){
+  Self::render_recipe_columns(row,h,ink,rgb,[(b"SLOT A",self.recipes[0]),(b"SLOT B",self.recipes[1])],true);
+  let applied=Recipe{theme,style};
+  for (x,recipe) in [42,205].into_iter().zip(self.recipes){
+   if let Some(recipe)=recipe{
+    super::dock_quick::fitted_label(row,x,h-111,145,if recipe==applied{b"APPLIED"}else{b"DIFFERS"},true,ink);
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_recipe_recovery(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  use super::dock_quick::fitted_label;
+  for (x,label,slots) in [(42,b"UNDO SLOTS".as_slice(),self.shelf.undo),(205,b"REDO SLOTS".as_slice(),self.shelf.redo)]{
+   fitted_label(row,x,h-249,145,label,true,ink);
+   if let Some(slots)=slots{
+    for (slot,off) in [(0,226),(1,203)]{
+     fitted_label(row,x,h-off,18,if slot==0{b"A"}else{b"B"},true,ink);
+     fitted_label(row,x+24,h-off,121,slots[slot].map_or(b"EMPTY".as_slice(),|r|theme_name(r.theme)),true,ink);
+    }
+   }else{fitted_label(row,x,h-226,145,b"NONE",true,ink);}
+  }
  }
  #[cfg(not(feature="slint-about"))]
  pub(super) fn render_accent_gallery(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32,large:bool){
@@ -580,6 +607,35 @@ impl Studio{
   row.text(42,h-57,b"READ ONLY",ink);
  }
  #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_recipe_tokens(self,row:&mut SceneRow<'_>,h:i32,ink:u32){
+  use super::dock_quick::fitted_label;
+  for (x,span,label) in [(42,112,b"RGB HEX".as_slice()),(162,90,b"SLOT A"),(264,90,b"SLOT B")]{
+   fitted_label(row,x,h-254,span,label,true,ink);
+  }
+  let slots=self.recipes.map(|recipe|recipe.map(Recipe::colors));
+  for (i,label) in [b"TOP".as_slice(),b"BOTTOM",b"SHELL",b"DOCK",b"BUTTON",b"ACCENT"].into_iter().enumerate(){
+   let y=h-230+24*i as i32;
+   fitted_label(row,42,y,112,label,true,ink);
+   for (slot,x) in [(0,162),(1,264)]{
+    if let Some(colors)=slots[slot]{fitted_label(row,x,y,90,&color_hex(colors[i]),true,ink);}
+    else{fitted_label(row,x,y,90,b"NONE",true,ink);}
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
+ pub(super) fn render_large_compare(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
+  use super::dock_quick::fitted_label;
+  for (x,theme,heading) in [(42,self.baseline,b"BASELINE".as_slice()),(205,self.candidate,b"CANDIDATE".as_slice())]{
+   fitted_label(row,x,h-254,145,heading,true,ink);
+   fitted_label(row,x,h-231,100,theme_name(theme),true,ink);
+   let p=theme.palette();
+   for (i,c) in [p.top,p.shell,p.button].into_iter().enumerate(){
+    let sx=x+100+i as i32*15;
+    row.fill(sx,h-229,13,18,ink);row.fill(sx+1,h-228,11,16,rgb(c));
+   }
+  }
+ }
+ #[cfg(not(feature="slint-about"))]
  pub(super) fn render_large_recipes(self,row:&mut SceneRow<'_>,h:i32,ink:u32,rgb:impl Fn(Rgb)->u32){
   use super::dock_quick::fitted_label;
   for (x,slot,title) in [(42,0,b"SLOT A".as_slice()),(205,1,b"SLOT B".as_slice())]{
@@ -690,6 +746,17 @@ const COMPARE:[LauncherChoice;if cfg!(feature="slint-about"){10}else{12}]=[
  #[cfg(not(feature="slint-about"))]
  ((118,220,82,22),LauncherAction::Studio(Contrast),b"RATIO",b""),
 ];
+#[cfg(not(feature="slint-about"))]
+const COMPARE_LARGE:[LauncherChoice;12]={
+ let mut result=COMPARE;
+ let geometry=[(32,181),(195,181),(32,155),(195,155),(32,129),(195,129),
+  (195,207),(32,103),(195,103),(32,77),(195,77),(32,207)];
+ let mut i=0;
+ while i<result.len(){
+  result[i].0=(geometry[i].0,geometry[i].1,153,24);i+=1;
+ }
+ result
+};
 #[cfg(not(feature="slint-about"))]
 pub(super) const CONTRAST_INDEX:usize=11;
 #[cfg(not(feature="slint-about"))]
@@ -911,6 +978,10 @@ const RECIPE_COMPARE:[LauncherChoice;2]=[c(32,87,CompareRecipesBack,b"BACK",b"")
 pub(super) const RECIPE_TOKENS_INDEX:usize=1;
 #[cfg(not(feature="slint-about"))]
 const RECIPE_TOKENS:[LauncherChoice;1]=[c(32,87,RecipeTokensBack,b"BACK",b"")];
+#[cfg(not(feature="slint-about"))]
+const RECIPE_COMPARE_LARGE:[LauncherChoice;2]=[c(32,82,CompareRecipesBack,b"BACK",b""),c(195,82,RecipeTokens,b"RGB TOKENS",b"")];
+#[cfg(not(feature="slint-about"))]
+const RECIPE_TOKENS_LARGE:[LauncherChoice;1]=[c(32,82,RecipeTokensBack,b"BACK",b"")];
 const GALLERY_LIGHT:[LauncherChoice;7]=[
  c(32,195,GalleryTheme(0),b"LIGHT",b"LIGHT ON"),c(195,195,GalleryTheme(1),b"PEARL",b"PEARL ON"),
  c(32,168,GalleryTheme(2),b"AURORA",b"AURORA ON"),c(195,168,Group,b"DARK THEMES",b""),
@@ -1402,6 +1473,39 @@ mod contrast_tests{
   }
  }
  #[test]
+ fn enlarged_theme_compare_preview_base_apply_and_recovery_keep_exact_identity(){
+  for (w,h) in [(640u16,480u16),(1280,800)]{
+   let mut m=fixture(w,h);let original=m.theme;let windows=m.frame.windows;
+   m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+   m.access_tools.apply(super::super::desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);
+   assert_eq!(m.studio.unwrap().page,Page::Compare);
+   for (i,&(rect,action,label,on)) in COMPARE_LARGE.iter().enumerate(){
+    let (_,old,old_label,old_on)=COMPARE[i];
+    assert!(matches!((action,old),(LauncherAction::Studio(a),LauncherAction::Studio(b)) if a==b));
+    assert_eq!((label,on),(old_label,old_on));
+    let (x,top,width,height)=rect;
+    assert_eq!(height,24);
+    for &((cx,cy,cw,ch),_,_,_) in &COMPARE_LARGE[i+1..]{
+     assert!(x+width<=cx||cx+cw<=x||top-height>=cy||cy-ch>=top);
+    }
+   }
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   let mut colors=vec![0;usize::from(w)];m.render_row(h-220,&mut colors,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+   assert_eq!([colors[143],colors[158],colors[173]],[0xdbe7fc,0xf7f9ff,0x534191]);
+   assert_eq!(colors[321],0x141e34);
+   click(&mut m,245,h-169);assert!(m.studio.unwrap().candidate==MinimalPearl);
+   click(&mut m,100,h-143);assert!(m.studio.unwrap().inspect&&m.studio.unwrap().shown_theme(m.theme)==MinimalPearl);
+   assert!(m.theme==original);
+   click(&mut m,245,h-65);assert!(m.studio.unwrap().baseline_on&&!m.studio.unwrap().inspect);
+   click(&mut m,100,h-143);assert!(m.studio.unwrap().inspect&&!m.studio.unwrap().baseline_on);
+   click(&mut m,245,h-117);assert!(m.theme==MinimalPearl);
+   click(&mut m,245,h-195);assert_eq!(m.studio.unwrap().page,Page::AppliedHistory);
+   click(&mut m,100,h-98);assert!(m.theme==original);
+   click(&mut m,100,h-70);assert_eq!(m.studio.unwrap().page,Page::Compare);
+   assert_eq!(m.launcher_focus,Some(APPLIED_HISTORY_INDEX));assert_eq!(m.frame.windows,windows);
+  }
+ }
+ #[test]
  fn enlarged_recipe_slots_keep_explicit_preview_apply_and_separate_recovery(){
   for (w,h) in [(640u16,480u16),(1280,800)]{
    let mut m=fixture(w,h);let applied=m.style;let theme=m.theme;
@@ -1422,6 +1526,29 @@ mod contrast_tests{
    assert!(m.style==applied&&m.theme==theme);
    click(&mut m,245,h-90);assert!(m.style==saved.style&&m.theme==saved.theme);
    click(&mut m,245,h-194);assert_eq!(m.studio.unwrap().page,Page::RecipeRecovery);
+   let shelf=m.studio.unwrap().shelf;
+   click(&mut m,100,h-103);assert_eq!(m.studio.unwrap().page,Page::RecipeCompare);
+   click(&mut m,245,h-70);assert_eq!(m.studio.unwrap().page,Page::RecipeTokens);
+   let [a,b]=(w-8).to_le_bytes();let [c,d]=100u16.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();
+   for (access,ink) in [(0,0xecf6ff),(HIGH_CONTRAST,0xffffff)]{
+    m.access=access;
+    for (idx,(left,right)) in [(b"DBE7FC",b"1B2644"),(b"F6E9F8",b"0D152A"),(b"F7F9FF",b"141E34"),(b"ECF1FD",b"1C2742"),(b"534191",b"395099"),(b"F79F3C",b"69D7C1")].into_iter().enumerate(){
+     let off=230-24*idx as u16;
+     for (x,text) in [(162,left),(264,right)]{
+      for y in h-off..h-off+21{
+       let mut actual=vec![0;usize::from(w)];m.render_row(y,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+       let mut expected=vec![0;usize::from(w)];
+       super::super::dock_quick::fitted_label(&mut SceneRow{y:y as i32,pixels:&mut expected},x as i32,(h-off)as i32,90,text,true,ink);
+       assert!(actual[x..x+90].iter().zip(&expected[x..x+90]).all(|(&a,&b)|(a==ink)==(b==ink)),"{w} {text:?} {y}");
+      }
+     }
+    }
+   }
+   m.access=0;
+   click(&mut m,100,h-70);assert_eq!(m.studio.unwrap().page,Page::RecipeCompare);assert_eq!(m.launcher_focus,Some(RECIPE_TOKENS_INDEX));
+   click(&mut m,100,h-70);assert_eq!(m.studio.unwrap().page,Page::RecipeRecovery);assert_eq!(m.launcher_focus,Some(RECIPE_COMPARE_INDEX));
+   let now=m.studio.unwrap();assert!(now.shelf.undo==shelf.undo&&now.shelf.redo==shelf.redo);
+   assert!(m.style==saved.style&&m.theme==saved.theme);
    click(&mut m,100,h-157); // Undo last slot capture, not applied style.
    assert!(m.studio.unwrap().recipes[1].is_none());
    assert!(m.style==saved.style&&m.theme==saved.theme);
@@ -1872,7 +1999,7 @@ mod contrast_tests{
    let mut m=fixture(w,h);let windows=m.frame.windows;let original=m.style;
    m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
    m.access_tools.apply(LARGE_LABELS,&mut m.launcher_focus);
-   click(&mut m,155,h-211);assert_eq!(m.studio.unwrap().page,Page::Contrast);
+   click(&mut m,100,h-195);assert_eq!(m.studio.unwrap().page,Page::Contrast);
    let verify=|m:&mut Manager, fields:&[(usize,u16,usize,&[u8])],ink:u32|{
     for &(x,off,span,text) in fields{
      let scale=if text.len()*18<=span{3}else{2};
