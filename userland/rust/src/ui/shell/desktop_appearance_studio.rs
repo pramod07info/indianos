@@ -935,6 +935,33 @@ mod tests{
  }
  #[cfg(not(feature="slint-about"))]
  #[test]
+ fn symmetric_wallpaper_preview_recovery_and_recipe_do_not_change_other_style_tokens(){
+  let mut theme=CrystalLight;let mut applied=StyleSpec::default();
+  let mut s=Studio::new(theme,applied);s.action(Style,&mut theme,&mut applied);
+  for _ in 0..3{s.action(Wallpaper,&mut theme,&mut applied);}
+  assert_eq!(s.shown_style(applied).wallpaper,3);assert_eq!(applied.wallpaper,0);
+  s.action(StyleHistory,&mut theme,&mut applied);s.action(StyleUndo,&mut theme,&mut applied);
+  assert_eq!(s.draft.wallpaper,2);s.action(StyleRedo,&mut theme,&mut applied);assert_eq!(s.draft.wallpaper,3);
+  s.action(StyleHistoryBack,&mut theme,&mut applied);s.action(ApplyStyle,&mut theme,&mut applied);
+  assert_eq!(applied.wallpaper,3);assert_eq!(applied.status_tokens(),[b"AMBER".as_slice(),b"WALL HORIZON",b"CHROME STD",b"DOCK STD"]);
+  s.action(Style,&mut theme,&mut applied);s.action(Wallpaper,&mut theme,&mut applied);
+  assert_eq!(s.shown_style(applied).wallpaper,4);s.action(CancelStyle,&mut theme,&mut applied);
+  assert_eq!(s.shown_style(applied).wallpaper,3);
+  s.action(Style,&mut theme,&mut applied);s.action(Wallpaper,&mut theme,&mut applied);
+  s.action(ApplyStyle,&mut theme,&mut applied);assert_eq!(applied.wallpaper,4);
+  s.action(AppliedHistory,&mut theme,&mut applied);s.action(AppliedUndo,&mut theme,&mut applied);assert_eq!(applied.wallpaper,3);
+  s.action(AppliedRedo,&mut theme,&mut applied);assert_eq!(applied.wallpaper,4);
+  assert_eq!(applied.status_tokens(),[b"AMBER".as_slice(),b"WALL GLOW",b"CHROME STD",b"DOCK STD"]);
+  s.action(AppliedHistoryBack,&mut theme,&mut applied);
+  s.action(Style,&mut theme,&mut applied);s.action(Recipes,&mut theme,&mut applied);s.action(CaptureApplied,&mut theme,&mut applied);
+  assert_eq!(s.recipes[0].unwrap().style.wallpaper,4);
+  s.action(WorkshopBack,&mut theme,&mut applied);s.action(ResetStyle,&mut theme,&mut applied);s.action(ApplyStyle,&mut theme,&mut applied);
+  assert_eq!(applied.wallpaper,0);
+  s.action(Style,&mut theme,&mut applied);s.action(Recipes,&mut theme,&mut applied);s.action(ApplyRecipe,&mut theme,&mut applied);
+  assert_eq!(applied.wallpaper,4);
+ }
+ #[cfg(not(feature="slint-about"))]
+ #[test]
  fn accent_gallery_transaction_keeps_draft_applied_and_recipe_independent(){
   let mut theme=CrystalLight;let mut applied=StyleSpec::default();let mut s=Studio::new(theme,applied);
   s.action(Style,&mut theme,&mut applied);s.action(AccentNext,&mut theme,&mut applied);
