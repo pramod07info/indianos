@@ -24,6 +24,29 @@ pub enum End{Soft,Hard,Document}
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub struct Row{pub start:u16,pub end:u16,pub kind:End}
 const EMPTY:Row=Row{start:0,end:0,kind:End::Document};
+
+/// Iterate bounded, already validated document rows without allocating a
+/// table for every possible LF. A real newline at cell 20 is Hard, not
+/// a soft wrap followed by an extra empty row.
+pub(super) struct RowStream<'a>{bytes:&'a [u8],next:Option<usize>}
+impl<'a> RowStream<'a>{
+    pub(super) fn new(bytes:&'a [u8])->Self{Self{bytes,next:Some(0)}}
+}
+impl Iterator for RowStream<'_>{
+    type Item=Row;
+    fn next(&mut self)->Option<Row>{
+        let start=self.next?;
+        let tail=&self.bytes[start..];
+        let scan=&tail[..tail.len().min(ROW_WIDTH+1)];
+        let (end,kind)=if let Some(lf)=scan.iter().position(|&b|b==b'\n'){
+            (start+lf,End::Hard)
+        }else if tail.len()>ROW_WIDTH{(start+ROW_WIDTH,End::Soft)}
+        else{(self.bytes.len(),End::Document)};
+        self.next=match kind{End::Soft=>Some(end),End::Hard=>Some(end+1),End::Document=>None};
+        Some(Row{start:start as u16,end:end as u16,kind})
+    }
+}
+
 #[derive(Clone,Copy)]
 pub struct BoundedLayout<const ROWS:usize>{rows:[Row;ROWS],count:usize,length:usize}
 /// Existing native editor keeps its 40-byte limit and exact two-row behavior.
@@ -76,6 +99,20 @@ impl<const ROWS:usize> BoundedLayout<ROWS>{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn streamed_rows_match_independent_materialized_layout_at_every_single_break(){
+        for n in 0..=256{
+            for split in 0..=n{
+                let mut bytes=[b'x';256];
+                if split<n{bytes[split]=b'\n';}
+                let text=&bytes[..n];let expected=LargerLayout::new(text).unwrap();
+                assert_eq!(RowStream::new(text).collect::<Vec<_>>(),expected.rows());
+            }
+        }
+        for text in [&[b'\n';256][..],b"abcdefghijklmnopqrstZ\n\nspaces  and hard rows\n",&[b'x';256][..]]{
+            assert_eq!(RowStream::new(text).collect::<Vec<_>>(),LargerLayout::new(text).unwrap().rows());
+        }
+    }
     #[test]
     fn direct_navigation_matches_complete_layout_at_every_offset(){
         for text in [b"".as_slice(),b"abc",b"abcdefghijklmnopqrst\nsecond line here   ",&[b'x';256],&[b'\n';256],b"abcdefghijklmnopqrstZ\n\nspaces  and hard rows\n"]{
