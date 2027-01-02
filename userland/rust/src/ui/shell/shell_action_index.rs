@@ -112,7 +112,7 @@ const INDEX:[Command;INDEX_SIZE]=[
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::DisplayTools,label:b"DISPLAY TOOLS",category:b"VIEW",keywords:b"GRID SPOTLIGHT"},
  #[cfg(not(feature="slint-about"))]
- Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP"},
+ Command{target:Target::WindowOverlap,label:b"WINDOW OVERLAP",category:b"VIEW",keywords:b"LIVE MAP WORK AREA USAGE FREE AREA"},
  #[cfg(not(feature="slint-about"))]
  Command{target:Target::Notes,label:b"OPEN NOTES",category:b"APP",keywords:b"TEXT EDITOR JOURNAL"},
  #[cfg(not(feature="slint-about"))]
