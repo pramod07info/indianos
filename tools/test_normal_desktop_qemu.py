@@ -4577,7 +4577,17 @@ def exercise_files_browser(session: QemuSession, folder: Path) -> None:
     expect(overview, 2, "ALL FOLDERS 1")
     expect(overview, 3, "MATCHED FILES 2")
     expect(overview, 4, "MATCHED FOLDERS 1")
-    for key in ("tab", "t", "0","2"):
+    for key in ("tab","t","e"):
+        acknowledged_key(session,key,action)
+    last=shot("jump-last-preview")
+    expect(last,2,"ROW 3")
+    expect(last,4,"FILE README")
+    expect(last,5,"H FIRST E LAST")
+    acknowledged_key(session,"h",action)
+    first=shot("jump-first-preview")
+    expect(first,2,"ROW 1")
+    expect(first,4,"FILE A")
+    for key in ("backspace","0","2"):
         acknowledged_key(session,key,action)
     jump=shot("jump-to-result")
     expect(jump,0,"JUMP TO FILES RESULT")
