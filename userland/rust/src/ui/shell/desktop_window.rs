@@ -2729,7 +2729,11 @@ impl Manager{
      desktop_converter::Key::BitEdit|desktop_converter::Key::BitChoose(_)|desktop_converter::Key::BitRecover|desktop_converter::Key::BitApply|desktop_converter::Key::BitCancel=>0,
      desktop_converter::Key::BackBytes=>2,
      desktop_converter::Key::BackReview=>self.converter.review_entry(),
-     desktop_converter::Key::ComposeDuration=>3,
+     desktop_converter::Key::ComposeDuration|desktop_converter::Key::MathChoose(_)=>3,
+     desktop_converter::Key::MathOpen|desktop_converter::Key::MathReview=>0,
+     desktop_converter::Key::MathClose|desktop_converter::Key::MathEditCancel=>2,
+     desktop_converter::Key::MathBack=>17,
+     desktop_converter::Key::MathApply=>desktop_converter::DURATION_UNDO_ENTRY,
      desktop_converter::Key::DurationApply|desktop_converter::Key::DurationCancel|desktop_converter::Key::DurationUndo|desktop_converter::Key::DurationRedo=>desktop_converter::DURATION_ENTRY,
      _=>choice,
     });

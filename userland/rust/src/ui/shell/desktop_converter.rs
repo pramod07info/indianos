@@ -3,6 +3,9 @@
 mod numeric;
 #[path="desktop_bit_range.rs"]
 mod bit_range;
+#[path="desktop_duration_math.rs"]
+mod duration_math;
+use duration_math::{DurationOperation,DurationError};
 use super::{LauncherAction,LauncherChoice,SceneRow,SettingsPage};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -30,7 +33,9 @@ impl BitChange{
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 enum BitEdit{Choose,Preview(BitOperation),Recover}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,WordReview,WordBack,WordSigned,SwapReview,SwapBack,BitInspect,BitStep(bool),BitEdge(bool),BitBack,BitOps,BitOpsBack,BitEdit,BitEditBack,BitChoose(BitOperation),BitRecover,BitApply,BitCancel,BitRange,RangeBack,RangeEndpoint(bool),RangeMove(bool,bool),RangeExtract,RangeCancel,RangeApply,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo,DurationRedo}
+enum DurationMath{Choose,Edit(DurationOperation),Review(DurationOperation)}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum Key{Digit(u8),Mode(Mode),Delete,Clear,BitReview,TimeReview,RadixReview,BackReview,ByteReview,BackBytes,WordReview,WordBack,WordSigned,SwapReview,SwapBack,BitInspect,BitStep(bool),BitEdge(bool),BitBack,BitOps,BitOpsBack,BitEdit,BitEditBack,BitChoose(BitOperation),BitRecover,BitApply,BitCancel,BitRange,RangeBack,RangeEndpoint(bool),RangeMove(bool,bool),RangeExtract,RangeCancel,RangeApply,ToCalculator,ComposeDuration,DurationPart(u8),DurationApply,DurationCancel,DurationZero,DurationRestore,DurationUndo,DurationRedo,MathOpen,MathClose,MathChoose(DurationOperation),MathToggle,MathReview,MathBack,MathEditCancel,MathApply}
 impl Key{
  pub(super) fn physical(byte:u8)->Option<Self>{Some(match byte{
   b'0'..=b'9'=>Self::Digit(byte-b'0'),
@@ -92,14 +97,14 @@ impl DurationDraft{
  }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,words:bool,signed_words:bool,swapped:bool,bit:Option<u8>,bit_ops:bool,locked_word:bool,bit_edit:Option<BitEdit>,bit_change:Option<BitChange>,range:Option<bit_range::BitRange>,range_review:bool,draft:Option<DurationDraft>,duration_undo:Option<(u32,bool)>,duration_redo:Option<(u32,bool)>}
+pub(super) struct Converter{mode:Mode,value:u32,entered:bool,invalid:bool,review:bool,bytes:bool,words:bool,signed_words:bool,swapped:bool,bit:Option<u8>,bit_ops:bool,locked_word:bool,bit_edit:Option<BitEdit>,bit_change:Option<BitChange>,range:Option<bit_range::BitRange>,range_review:bool,draft:Option<DurationDraft>,math:Option<DurationMath>,duration_undo:Option<(u32,bool)>,duration_redo:Option<(u32,bool)>}
 impl Converter{
- pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,range:None,range_review:false,draft:None,duration_undo:None,duration_redo:None}}
- pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,range:None,range_review:false,draft:None,duration_undo:None,duration_redo:None}}
- pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:true,bit_edit:None,bit_change:None,range:None,range_review:false,draft:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn new()->Self{Self{mode:Mode::Decimal,value:0,entered:false,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,range:None,range_review:false,draft:None,math:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn seeded(value:u32)->Self{Self{mode:Mode::Decimal,value,entered:true,invalid:false,review:false,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:false,bit_edit:None,bit_change:None,range:None,range_review:false,draft:None,math:None,duration_undo:None,duration_redo:None}}
+ pub(super) const fn seeded_bit_review(value:u32)->Self{Self{mode:Mode::Binary,value,entered:true,invalid:false,review:true,bytes:false,words:false,signed_words:false,swapped:false,bit:None,bit_ops:false,locked_word:true,bit_edit:None,bit_change:None,range:None,range_review:false,draft:None,math:None,duration_undo:None,duration_redo:None}}
  pub(super) fn mode(self)->Mode{self.mode}
  pub(super) fn transfer_value(self)->Option<u32>{
-  (self.review&&!self.bytes&&!self.locked_word&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
+  (self.review&&!self.bytes&&self.math.is_none()&&!self.locked_word&&self.entered&&!self.invalid&&self.value<=i32::MAX as u32).then_some(self.value)
  }
  fn transfer_status(self,available:bool)->&'static [u8]{
   if !self.entered{b"ENTER VALUE FIRST"}
@@ -119,7 +124,16 @@ impl Converter{
    BitEdit::Choose=>None,
   }
  }
+ fn math_result(self,operation:DurationOperation)->Option<Result<u32,DurationError>>{
+  let draft=self.draft?;if draft.rejected{return None;}
+  Some(operation.checked(self.value,draft.total()?))
+ }
  pub(super) fn choices(self,large:bool)->&'static [LauncherChoice]{
+  if let Some(math)=self.math{return match math{
+   DurationMath::Choose=>if large{&MATH_CHOOSE_LARGE}else{&MATH_CHOOSE},
+   DurationMath::Edit(_)=>if large{&MATH_EDIT_LARGE}else{&MATH_EDIT},
+   DurationMath::Review(_)=>if large{&MATH_CONFIRM_LARGE}else{&MATH_CONFIRM},
+  };}
   if self.draft.is_some(){if large{&DURATION_LARGE_CHOICES}else{&DURATION_CHOICES}}
   else if self.range.is_some(){
    if self.range_review{if large{&RANGE_CONFIRM_LARGE}else{&RANGE_CONFIRM_CHOICES}}
@@ -133,7 +147,7 @@ impl Converter{
   else if self.words{match (large,self.signed_words){(true,true)=>&WORDS_SIGNED_LARGE,(true,false)=>&WORDS_LARGE_CHOICES,(false,true)=>&WORDS_SIGNED,(false,false)=>&WORDS_CHOICES}}
   else if self.bytes{if large{&BYTES_LARGE_CHOICES}else{&BYTES_CHOICES}}
   else if self.review&&self.mode!=Mode::Time{if large{&NUMERIC_REVIEW_LARGE_CHOICES}else{&NUMERIC_REVIEW_CHOICES}}
-  else if self.review{if large{&REVIEW_LARGE_CHOICES}else{&REVIEW_CHOICES}}
+  else if self.review{if large{&TIME_REVIEW_LARGE}else{&TIME_REVIEW}}
   else if self.mode==Mode::Binary{if large{&BINARY_PRIMARY_LARGE}else{&BINARY_CHOICES}}
   else if self.mode==Mode::Time&&self.duration_undo.is_none()&&self.duration_redo.is_some(){if large{&TIME_REDO_PRIMARY_LARGE}else{&TIME_REDO_CHOICES}}
   else if self.mode==Mode::Time{if large{&TIME_PRIMARY_LARGE}else{&TIME_CHOICES}}
@@ -142,6 +156,19 @@ impl Converter{
   else{if large{&REJECTED_HEX_PRIMARY_LARGE}else{&CHOICES}}
  }
  pub(super) fn enabled(self,key:Key)->bool{
+  if let Some(math)=self.math{return match math{
+   DurationMath::Choose=>matches!(key,Key::MathClose|Key::MathChoose(_)),
+   DurationMath::Edit(_)=>if let Some(draft)=self.draft{
+    match key{
+     Key::MathEditCancel=>true,Key::MathToggle=>!draft.rejected,
+     Key::MathReview=>!draft.rejected&&draft.total().is_some(),
+     Key::DurationZero=>draft.parts!=[0;4]||draft.rejected,
+     Key::DurationApply|Key::DurationCancel|Key::DurationRestore=>false,
+     _=>draft.enabled(key),
+    }
+   }else{false},
+   DurationMath::Review(op)=>key==Key::MathBack||key==Key::MathApply&&self.math_result(op).is_some_and(|r|r.is_ok_and(|value|value!=self.value)),
+  };}
   if let Some(draft)=self.draft{return match key{
    Key::DurationZero=>draft.parts!=[0;4]||draft.rejected,
    Key::DurationRestore=>draft.parts!=DurationDraft::from_seconds(self.value).parts||draft.rejected,
@@ -164,6 +191,7 @@ impl Converter{
   if self.words{return matches!(key,Key::WordBack|Key::WordSigned);}
   if self.bytes{return matches!(key,Key::BackBytes|Key::BitInspect|Key::WordReview|Key::SwapReview);}
   if self.review{return key==Key::BackReview||key==Key::ToCalculator&&self.transfer_value().is_some()
+    ||key==Key::MathOpen&&self.mode==Mode::Time&&self.entered&&!self.invalid&&!self.locked_word
     ||key==Key::ByteReview&&self.mode!=Mode::Time&&self.entered&&!self.invalid;}
   if self.locked_word{return false;}
   match key{
@@ -177,11 +205,29 @@ impl Converter{
    Key::ComposeDuration=>self.mode==Mode::Time&&!self.invalid,
    Key::DurationUndo=>self.mode==Mode::Time&&!self.invalid&&self.duration_undo.is_some(),
    Key::DurationRedo=>self.mode==Mode::Time&&!self.invalid&&self.duration_redo.is_some(),
-   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::WordReview|Key::WordBack|Key::WordSigned|Key::SwapReview|Key::SwapBack|Key::BitInspect|Key::BitStep(_)|Key::BitEdge(_)|Key::BitBack|Key::BitOps|Key::BitOpsBack|Key::BitEdit|Key::BitEditBack|Key::BitChoose(_)|Key::BitRecover|Key::BitApply|Key::BitCancel|Key::BitRange|Key::RangeBack|Key::RangeEndpoint(_)|Key::RangeMove(..)|Key::RangeExtract|Key::RangeCancel|Key::RangeApply|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>false,
+   Key::BackReview|Key::ByteReview|Key::BackBytes|Key::WordReview|Key::WordBack|Key::WordSigned|Key::SwapReview|Key::SwapBack|Key::BitInspect|Key::BitStep(_)|Key::BitEdge(_)|Key::BitBack|Key::BitOps|Key::BitOpsBack|Key::BitEdit|Key::BitEditBack|Key::BitChoose(_)|Key::BitRecover|Key::BitApply|Key::BitCancel|Key::BitRange|Key::RangeBack|Key::RangeEndpoint(_)|Key::RangeMove(..)|Key::RangeExtract|Key::RangeCancel|Key::RangeApply|Key::ToCalculator|Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore|Key::MathOpen|Key::MathClose|Key::MathChoose(_)|Key::MathToggle|Key::MathReview|Key::MathBack|Key::MathEditCancel|Key::MathApply=>false,
   }
  }
  pub(super) fn apply(&mut self,key:Key){
   if !self.enabled(key){return;}
+  if let Some(math)=self.math{
+   match (math,key){
+    (DurationMath::Choose,Key::MathClose)=>self.math=None,
+    (DurationMath::Choose,Key::MathChoose(op))=>{self.math=Some(DurationMath::Edit(op));self.draft=Some(DurationDraft::from_seconds(0));},
+    (DurationMath::Edit(_),Key::MathEditCancel)=>{self.math=None;self.draft=None;},
+    (DurationMath::Edit(op),Key::MathToggle)=>self.math=Some(DurationMath::Edit(match op{DurationOperation::Add=>DurationOperation::Subtract,DurationOperation::Subtract=>DurationOperation::Add})),
+    (DurationMath::Edit(op),Key::MathReview)=>self.math=Some(DurationMath::Review(op)),
+    (DurationMath::Edit(_),Key::DurationZero)=>if let Some(draft)=self.draft.as_mut(){draft.parts=[0;4];draft.rejected=false;},
+    (DurationMath::Edit(_),key)=>if let Some(draft)=self.draft.as_mut(){draft.apply(key);},
+    (DurationMath::Review(op),Key::MathBack)=>self.math=Some(DurationMath::Edit(op)),
+    (DurationMath::Review(op),Key::MathApply)=>if let Some(Ok(value))=self.math_result(op){
+     self.duration_undo=Some((self.value,self.entered));self.duration_redo=None;self.bit_change=None;
+     self.value=value;self.entered=true;self.math=None;self.draft=None;self.review=false;
+    },
+    _=>{}
+   }
+   return;
+  }
   if let Some(mut draft)=self.draft{
    match key{
     Key::DurationApply=>{if let Some(total)=draft.total(){
@@ -244,12 +290,49 @@ impl Converter{
    },
    Key::ToCalculator=>{}, // Manager owns explicit, checked handoff.
    Key::ComposeDuration=>self.draft=Some(DurationDraft::from_seconds(self.value)),
+   Key::MathOpen=>self.math=Some(DurationMath::Choose),
    Key::DurationUndo=>if let Some((previous,entered))=self.duration_undo.take(){self.duration_redo=Some((self.value,self.entered));self.value=previous;self.entered=entered;self.bit_change=None;},
    Key::DurationRedo=>if let Some((next,entered))=self.duration_redo.take(){self.duration_undo=Some((self.value,self.entered));self.value=next;self.entered=entered;self.bit_change=None;},
-   Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore=>{},
+   Key::DurationPart(_)|Key::DurationApply|Key::DurationCancel|Key::DurationZero|Key::DurationRestore|Key::MathClose|Key::MathChoose(_)|Key::MathToggle|Key::MathReview|Key::MathBack|Key::MathEditCancel|Key::MathApply=>{},
+  }
+ }
+ fn draw_math(self,row:&mut SceneRow<'_>,h:i32,ink:u32,large:bool,math:DurationMath){
+  use super::dock_quick::fitted_label;
+  if let DurationMath::Edit(op)=math{
+   row.text(162,h-281,match op{DurationOperation::Add=>b"ADD",DurationOperation::Subtract=>b"SUB"},ink);
+   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);}
+   return;
+  }
+  if !(h-254..h-118).contains(&row.y){return;}
+  let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,large,ink);
+  let mut digits=[0;10];
+  match math{
+   DurationMath::Choose=>{
+    show(42,254,300,b"DURATION MATH");show(42,231,300,b"BASE SECONDS");
+    let n=numeric::put_decimal(&mut digits,self.value);show(42,208,300,&digits[..n]);
+    show(42,185,300,b"ADD OR SUBTRACT");show(42,162,300,b"NO CLOCK READ");
+   }
+   DurationMath::Review(op)=>{
+    show(42,254,300,match op{DurationOperation::Add=>b"REVIEW ADD",DurationOperation::Subtract=>b"REVIEW SUB"});
+    let result=self.math_result(op);
+    for (off,label,value) in [(231,b"BASE S".as_slice(),Some(self.value)),(208,b"OFFSET S",self.draft.and_then(DurationDraft::total)),
+                             (185,b"PROPOSED S",result.and_then(Result::ok))]{
+     show(42,off,132,label);
+     if let Some(value)=value{let n=numeric::put_decimal(&mut digits,value);show(174,off,168,&digits[..n]);}
+     else{show(174,off,168,b"NONE");}
+    }
+    show(42,162,300,match result{
+     Some(Ok(value)) if value==self.value=>b"NO CHANGE",
+     Some(Ok(_))=>b"READY TO APPLY",Some(Err(DurationError::Overflow))=>b"TOTAL OUT OF RANGE",
+     Some(Err(DurationError::BelowZero))=>b"NEGATIVE RESULT",None=>b"FIX OFFSET"
+    });
+    show(42,139,300,b"NO CLOCK READ");
+   }
+   DurationMath::Edit(_)=>{}
   }
  }
  pub(super) fn draw(self,row:&mut SceneRow<'_>,h:i32,ink:u32,history_copy:bool,large:bool,calculator_available:bool){
+  if let Some(math)=self.math{self.draw_math(row,h,ink,large,math);return;}
   if let Some(draft)=self.draft{draft.draw(row,h,ink,large);return;}
   if let Some(range)=self.range{
    if !(h-254..h-141).contains(&row.y){return;}
@@ -509,7 +592,7 @@ const BINARY_CHOICES:[LauncherChoice;23]={
  choices
 };
 pub(super) const DURATION_ENTRY:usize=11;
-const DURATION_UNDO_ENTRY:usize=14;
+pub(super) const DURATION_UNDO_ENTRY:usize=14;
 const TIME_CHOICES:[LauncherChoice;23]={
  let mut choices=CHOICES;
  choices[OCTAL_ENTRY]=key(112,107,28,Key::Mode(Mode::Octal),b"OCT");
@@ -574,6 +657,38 @@ const REVIEW_LARGE_CHOICES:[LauncherChoice;2]=[
  ((32,68,232,24),LauncherAction::Converter(Key::ToCalculator),b"TO CALCULATOR",b""),
 ];
 
+const TIME_REVIEW:[LauncherChoice;3]=[
+ REVIEW_CHOICES[0],((32,76,153,28),LauncherAction::Converter(Key::ToCalculator),b"TO CALC",b""),
+ ((190,76,74,28),LauncherAction::Converter(Key::MathOpen),b"MATH",b"")
+];
+const TIME_REVIEW_LARGE:[LauncherChoice;3]=[
+ REVIEW_LARGE_CHOICES[0],((32,68,153,24),LauncherAction::Converter(Key::ToCalculator),b"TO CALC",b""),
+ ((190,68,74,24),LauncherAction::Converter(Key::MathOpen),b"MATH",b"")
+];
+const fn math_choose(large:bool)->[LauncherChoice;3]{
+ let (bottom,height)=if large{(68,24)}else{(76,28)};
+ [((272,bottom,76,height),LauncherAction::Converter(Key::MathClose),b"BACK",b""),
+ ((32,bottom,112,height),LauncherAction::Converter(Key::MathChoose(DurationOperation::Add)),b"ADD",b""),
+ ((150,bottom,114,height),LauncherAction::Converter(Key::MathChoose(DurationOperation::Subtract)),b"SUB",b"")]
+}
+const MATH_CHOOSE:[LauncherChoice;3]=math_choose(false);
+const MATH_CHOOSE_LARGE:[LauncherChoice;3]=math_choose(true);
+const fn math_edit(large:bool)->[LauncherChoice;20]{
+ let mut choices=if large{DURATION_LARGE_CHOICES}else{DURATION_CHOICES};
+ choices[14]=(choices[14].0,LauncherAction::Converter(Key::MathToggle),b"OP",b"");
+ choices[16]=(choices[16].0,LauncherAction::Converter(Key::MathEditCancel),b"CANCEL",b"");
+ choices[17]=(choices[17].0,LauncherAction::Converter(Key::MathReview),b"REVIEW",b"");
+ choices
+}
+const MATH_EDIT:[LauncherChoice;20]=math_edit(false);
+const MATH_EDIT_LARGE:[LauncherChoice;20]=math_edit(true);
+const fn math_confirm(large:bool)->[LauncherChoice;2]{
+ let (bottom,height)=if large{(68,24)}else{(76,28)};
+ [((195,bottom,153,height),LauncherAction::Converter(Key::MathBack),b"BACK",b""),
+ ((32,bottom,153,height),LauncherAction::Converter(Key::MathApply),b"APPLY",b"")]
+}
+const MATH_CONFIRM:[LauncherChoice;2]=math_confirm(false);
+const MATH_CONFIRM_LARGE:[LauncherChoice;2]=math_confirm(true);
 const NUMERIC_REVIEW_CHOICES:[LauncherChoice;3]=[
  REVIEW_CHOICES[0],((32,76,153,28),LauncherAction::Converter(Key::ToCalculator),b"TO CALC",b""),
  ((190,76,74,28),LauncherAction::Converter(Key::ByteReview),b"BYTES",b""),
@@ -716,6 +831,42 @@ mod tests{
   c.apply(Key::Digit(7));assert_eq!(c.value,u32::MAX);
   c.apply(Key::BackReview);c.apply(Key::Delete);assert_eq!(c.value,u32::MAX/8);
   c.apply(Key::Mode(Mode::Hex));assert_eq!(c.value,u32::MAX/8);
+ }
+ #[test]fn duration_math_uses_private_operand_and_exact_whole_word_recovery(){
+  let mut c=Converter::seeded(3600);c.apply(Key::Mode(Mode::Time));c.apply(Key::TimeReview);
+  let before=c;c.apply(Key::MathOpen);assert_eq!(c.math,Some(DurationMath::Choose));
+  c.apply(Key::MathClose);assert_eq!(c,before);
+  c.apply(Key::MathOpen);c.apply(Key::MathChoose(DurationOperation::Add));
+  c.apply(Key::DurationPart(2));c.apply(Key::Digit(1));
+  assert_eq!(c.draft.unwrap().total(),Some(60));assert_eq!(c.value,3600);
+  let edit=c;c.apply(Key::MathReview);assert_eq!(c.math_result(DurationOperation::Add),Some(Ok(3660)));
+  for key in [Key::Digit(9),Key::Clear,Key::DurationApply,Key::DurationUndo,Key::ToCalculator]{
+   let previous=c;c.apply(key);assert_eq!(c,previous);
+  }
+  c.apply(Key::MathBack);assert_eq!(c,edit);
+  c.apply(Key::MathToggle);c.apply(Key::MathReview);
+  assert_eq!(c.math_result(DurationOperation::Subtract),Some(Ok(3540)));
+  c.apply(Key::MathApply);assert_eq!(c.value,3540);assert!(c.math.is_none()&&c.draft.is_none()&&!c.review);
+  assert_eq!(c.duration_undo,Some((3600,true)));
+  c.apply(Key::DurationUndo);assert_eq!(c.value,3600);
+  c.apply(Key::DurationRedo);assert_eq!(c.value,3540);
+ }
+ #[test]fn duration_math_rejects_unsafe_or_unchanged_result_and_preserves_cancel_exactly(){
+  for (base,op,error) in [(u32::MAX,DurationOperation::Add,DurationError::Overflow),(0,DurationOperation::Subtract,DurationError::BelowZero)]{
+   let mut c=Converter::seeded(base);c.apply(Key::Mode(Mode::Time));c.apply(Key::TimeReview);let original=c;
+   c.apply(Key::MathOpen);c.apply(Key::MathChoose(op));c.apply(Key::MathReview);
+   assert!(!c.enabled(Key::MathApply));assert_eq!(c.math_result(op),Some(Ok(base)));c.apply(Key::MathBack);
+   c.apply(Key::DurationPart(3));c.apply(Key::Digit(6));c.apply(Key::Digit(0));
+   assert!(c.draft.unwrap().rejected);assert!(!c.enabled(Key::MathReview));assert!(!c.enabled(Key::MathToggle));
+   c.apply(Key::Delete);assert!(!c.draft.unwrap().rejected);c.apply(Key::Clear);c.apply(Key::Digit(1));
+   c.apply(Key::MathReview);assert_eq!(c.math_result(op),Some(Err(error)));assert!(!c.enabled(Key::MathApply));
+   let invalid=c;c.apply(Key::MathApply);assert_eq!(c,invalid);
+   c.apply(Key::MathBack);c.apply(Key::MathEditCancel);assert_eq!(c,original);
+  }
+  let mut empty=Converter::new();empty.apply(Key::Mode(Mode::Time));empty.apply(Key::TimeReview);
+  assert!(!empty.enabled(Key::MathOpen));
+  let mut locked=Converter::seeded_bit_review(u32::MAX);let before=locked;
+  locked.apply(Key::MathOpen);assert_eq!(locked,before);
  }
  #[test]fn reverse_duration_candidate_is_checked_and_only_apply_replaces_value(){
   let mut c=Converter::seeded(4095);c.apply(Key::Mode(Mode::Time));let original=c;

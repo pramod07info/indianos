@@ -1,7 +1,7 @@
 //! Exact, session-local duration arithmetic. Both operands are entered
 //! seconds, not timestamps; no clock, calendar, device or filesystem access.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum DurationOperation {
+pub(crate) enum DurationOperation {
     Add,
     Subtract,
 }
