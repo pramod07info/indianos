@@ -2180,7 +2180,7 @@ impl Manager{
    LauncherAction::Capacity(key)=>self.capacity.enabled(key),
    #[cfg(not(feature="slint-about"))]
    LauncherAction::DecimalHistory(a)=>match self.settings{
-    Some(SettingsPage::DecimalCalculator)=>matches!(a,desktop_decimal_calculator::HistoryAction::Open),
+    Some(SettingsPage::DecimalCalculator)=>matches!(a,desktop_decimal_calculator::HistoryAction::Open|desktop_decimal_calculator::HistoryAction::UnitOpen),
     Some(SettingsPage::DecimalHistory(page))=>self.decimal_calculator.history_enabled(page,a),
     _=>false,
    },
@@ -2793,6 +2793,12 @@ impl Manager{
      },
      (Some(P::PercentMenu),A::Back)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::List));self.launcher_focus=Some(8);
+     },
+     (None,A::UnitOpen) if self.settings==Some(SettingsPage::DecimalCalculator)=>{
+      self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(0);
+     },
+     (Some(P::UnitMenu|P::UnitMore|P::UnitExtra),A::UnitEdit)=>{
+      self.settings=Some(SettingsPage::DecimalCalculator);self.launcher_focus=Some(desktop_decimal_calculator::UNITS_ENTRY);
      },
      (Some(P::List),A::UnitOpen)=>{
       self.settings=Some(SettingsPage::DecimalHistory(P::UnitMenu));self.launcher_focus=Some(0);
@@ -3513,14 +3519,14 @@ impl Manager{
    Action::FocusLayout=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::FocusMode);},
    #[cfg(not(feature="slint-about"))]
    Action::WindowVisibility=>{self.open_organizer(false);self.organizer.page=Some(OrganizerPage::Visibility);},
+   #[cfg(not(feature="slint-about"))]
+   Action::UnitConversions=>{self.open_settings();self.settings=Some(SettingsPage::DecimalHistory(desktop_decimal_calculator::HistoryPage::UnitMenu));},
    Action::Appearance=>{self.set_launcher(true);self.appearance_entry_theme=Some(self.theme);},
    Action::Focus(front)=>{
     self.frame.windows[usize::from(front-1)].minimized=false;
     self.frame.front=front;
    },
    Action::Place(front,position)=>{
-   #[cfg(not(feature="slint-about"))]
-   Action::UnitConversions=>{self.open_settings();self.settings=Some(SettingsPage::DecimalHistory(desktop_decimal_calculator::HistoryPage::UnitMenu));},
     let w=&mut self.frame.windows[usize::from(front-1)];
     let right=self.frame.width-w.width;
     let bottom=self.frame.height-42-w.height;

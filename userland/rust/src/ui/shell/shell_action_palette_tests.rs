@@ -2741,3 +2741,30 @@ fn status_tooltip_uses_existing_bar_hit_and_never_opens_tray_until_pressed(){
   click(&mut m,width-90,22);assert!(m.status_tray.is_open());assert!(m.status_tooltip().is_none());assert_eq!(m.frame.windows,wins);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn unit_conversion_command_reuses_existing_session_reset_and_preserves_value_within_edit_route(){
+ use desktop_decimal_calculator::HistoryPage as H;
+ let mut m=manager();let h=m.frame.height;let windows=m.frame.windows;
+ m.open_settings();m.settings=Some(SettingsPage::DecimalCalculator);
+ for k in b"100"{m.control(&[b'U',*k]).unwrap();}
+ let old=m.decimal_calculator;
+ m.control(b"Ka").unwrap();
+ let original=m.decimal_calculator;assert_ne!(old,original);
+ app_search(&mut m);click(&mut m,260,h-240);click(&mut m,290,h-56);
+ type_bytes(&mut m,b"unit conversions");
+ assert_eq!(m.command_palette().unwrap().single().unwrap().target,CommandTarget::UnitConversions);
+ m.control(b"K\n").unwrap();assert_eq!(m.command_preview().unwrap().target,CommandTarget::UnitConversions);
+ assert!(m.settings.is_none());assert_eq!(m.decimal_calculator,original);
+ click(&mut m,100,h-80);assert!(m.command_preview().is_none());assert_eq!(m.decimal_calculator,original);
+ m.control(b"K\n").unwrap();click(&mut m,250,h-80);
+ assert!(m.settings==Some(SettingsPage::DecimalHistory(H::UnitMenu)));assert_eq!(m.decimal_calculator,original);
+ click(&mut m,100,h-58);assert!(m.settings==Some(SettingsPage::DecimalCalculator));
+ for k in b"100"{m.control(&[b'U',*k]).unwrap();}
+ let entered=m.decimal_calculator;click(&mut m,230,h-278);assert!(m.settings==Some(SettingsPage::DecimalHistory(H::UnitMenu)));
+ click(&mut m,100,h-236);assert!(matches!(m.settings,Some(SettingsPage::DecimalHistory(H::UnitDetail(..)))));
+ click(&mut m,100,h-90);click(&mut m,100,h-58);
+ assert!(m.settings==Some(SettingsPage::DecimalCalculator));assert_eq!(m.decimal_calculator,entered);
+ assert_eq!(m.frame.windows,windows);assert!(!m.open_notes);
+}
