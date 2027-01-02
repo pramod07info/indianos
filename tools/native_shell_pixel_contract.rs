@@ -365,6 +365,18 @@ fn main(){
         click(&mut m,310,h-62);capture(&mut m,out,"converter-word-back");
         click(&mut m,318,h-274);capture(&mut m,out,"converter-swap-preview");
         click(&mut m,310,h-62);capture(&mut m,out,"converter-swap-back");
+        click(&mut m,145,h-62);click(&mut m,270,h-94);click(&mut m,310,h-274);
+        click(&mut m,227,h-62);click(&mut m,100,h-124);click(&mut m,100,h-96);
+        click(&mut m,270,h-124);click(&mut m,100,h-62);
+        click(&mut m,298,h-96);capture(&mut m,out,"converter-field-extract-review");
+        key(&mut m,b'\n');capture(&mut m,out,"converter-field-extract-canceled");
+        click(&mut m,298,h-96);click(&mut m,100,h-62);capture(&mut m,out,"converter-field-extract-applied");
+        click(&mut m,100,h-104);capture(&mut m,out,"converter-field-extract-undo");
+        click(&mut m,100,h-62);capture(&mut m,out,"converter-field-extract-undone");
+        click(&mut m,100,h-104);capture(&mut m,out,"converter-field-extract-redo");
+        click(&mut m,100,h-62);capture(&mut m,out,"converter-field-extract-redone");
+        click(&mut m,100,h-104);click(&mut m,100,h-62);capture(&mut m,out,"converter-field-extract-restored");
+        click(&mut m,310,h-62);click(&mut m,310,h-62);click(&mut m,310,h-62);
         click(&mut m,310,h-62);
         click(&mut m,310,h-62);capture(&mut m,out,"converter-bit-review-return");
         for &byte in b"nx4294967295t"{m.control(&[b'U',byte]).expect("duration input");}

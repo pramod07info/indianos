@@ -377,6 +377,18 @@ def verify(output: Path, width: int, height: int) -> None:
         verify_text_pixels(frame(name),"settings-title","CONVERTER")
 
         verify_text_pixels(frame(name),"converter-byte-order","80 00 00 01",(0,52))
+    extraction=frame("converter-field-extract-review")
+    for offset,label in ((0,"REVIEW EXTRACT"),(23,"CURRENT HEX"),(46,"80000001"),(69,"PROPOSED HEX"),(92,"1")):
+        verify_text_pixels(extraction,"converter-bit-edit",label,(0,offset))
+    canceled=frame("converter-field-extract-canceled")
+    verify_text_pixels(canceled,"converter-bit-range-title","LOW 00 HIGH 30 WIDTH 31",(0,23))
+    verify_text_pixels(canceled,"converter-bit-range-value","7FFFFFFF")
+    for name,value in (("applied","1"),("undone","80000001"),("redone","1"),("restored","80000001")):
+        verify_text_pixels(frame("converter-field-extract-"+name),"converter-bit-edit",value,(0,69))
+    for name,label,value in (("undo","UNDO EXTRACT","80000001"),("redo","REDO EXTRACT","1")):
+        review=frame("converter-field-extract-"+name)
+        verify_text_pixels(review,"converter-bit-edit",label,(0,23))
+        verify_text_pixels(review,"converter-bit-edit",value,(0,115))
     for name in ("converter-bit-review","converter-bit-review-inert"):
         verify_converter_bit_review(frame(name),2147483649)
     returned=frame("converter-bit-review-return")
