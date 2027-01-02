@@ -28,11 +28,31 @@ impl GoTo{
         self.digits=[b'0'+(value/100) as u8,b'0'+(value/10%10) as u8,b'0'+(value%10) as u8];
         self.len=3;self.overflow=false;true
     }
+    /// A blank preview begins at the actual caret; invalid digits never
+    /// silently become a different target when another navigation key arrives.
+    pub(super) fn origin(&self,caret:usize,limit:usize)->Option<usize>{
+        if !self.overflow&&self.len==0{(caret<=limit).then_some(caret)}else{self.target(limit)}
+    }
     pub(super) fn target(&self,limit:usize)->Option<usize>{
         if self.overflow||self.len==0||limit>super::fragmented::MAX_DOCUMENT{return None;}
         let n=self.digits().iter().fold(0usize,|n,&b|n*10+usize::from(b-b'0'));
         (n<=limit).then_some(n)
     }
+}
+/// Word navigation matches the short editor's space-separated tokens and
+/// treats a literal newline as an additional separator in multiline Notes.
+pub(super) fn word_target(bytes:&[u8],start:usize,back:bool)->Option<usize>{
+    if start>bytes.len(){return None;}
+    let separator=|b|matches!(b,b' '|b'\n');
+    let mut at=start;
+    if back{
+        while at>0&&separator(bytes[at-1]){at-=1;}
+        while at>0&&!separator(bytes[at-1]){at-=1;}
+    }else{
+        while at<bytes.len()&&!separator(bytes[at]){at+=1;}
+        while at<bytes.len()&&separator(bytes[at]){at+=1;}
+    }
+    Some(at)
 }
 #[cfg(test)]
 mod tests{

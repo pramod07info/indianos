@@ -162,11 +162,11 @@ impl<F:Flow> Editor<F>{
             self.fields.set(1,&input);
             if let Some(target)=self.goto.target(length){
                 if let Some((row,col))=super::document_view::locate_direct(draft.bytes(),target){
-                    let mut preview=*b"ROW 000 COL 00";
+                    let mut preview=*b"ROW 000 COL 00 B/W";
                     preview[4..7].copy_from_slice(&three(row+1));preview[12..14].copy_from_slice(&two(col+1));
-                    self.fields.set(2,&preview);
+                    self.fields.set(2,if self.display_large{&preview}else{&preview[..14]});
                 }else{self.fields.set(2,b"OFFSET OUT OF RANGE");}
-            }else{self.fields.set(2,if self.goto.overflow(){b"MAX THREE DIGITS"}else if digits.is_empty(){b"TYPE BYTE OFFSET"}else{b"OFFSET OUT OF RANGE"});}
+            }else{self.fields.set(2,if self.goto.overflow(){b"MAX THREE DIGITS"}else if digits.is_empty(){if self.display_large{b"TYPE BYTE B/W WORD"}else{b"TYPE BYTE OFFSET"}}else{b"OFFSET OUT OF RANGE"});}
             self.fields.set(3,self.message.unwrap_or(b"ENT GO TAB BACK UP DN"));return;
         }
         if matches!(self.screen,Screen::FindQuery|Screen::FindReview){
@@ -313,6 +313,10 @@ impl<F:Flow> Editor<F>{
             // Local Go To: preview endpoints and confirm cursor only.
             (Screen::GoTo,1,9..=14)=>b'h',
             (Screen::GoTo,1,16..=20)=>b'e',
+            (Screen::GoTo,2,10) if self.display_large&&self.goto.digits().is_empty()&&!self.goto.overflow()=>b'b',
+            (Screen::GoTo,2,12) if self.display_large&&self.goto.digits().is_empty()&&!self.goto.overflow()=>b'w',
+            (Screen::GoTo,2,15) if self.display_large&&self.goto.target(self.bytes().len()).is_some()=>b'b',
+            (Screen::GoTo,2,17) if self.display_large&&self.goto.target(self.bytes().len()).is_some()=>b'w',
             (Screen::GoTo,3,0..=5)=>b'\n',
             (Screen::GoTo,3,7..=14)=>b'\t',
             (Screen::GoTo,3,16..=17)=>UP,
@@ -432,11 +436,15 @@ impl<F:Flow> Editor<F>{
                     }
                 }else if matches!(key,b'h'|b'H'){self.goto.set(0);}
                 else if matches!(key,b'e'|b'E'){self.goto.set(self.flow.draft().bytes().len());}
+                else if self.display_large&&matches!(key,b'b'|b'B'|b'w'|b'W'){
+                    let draft=self.flow.draft();
+                    if let Some(at)=self.goto.origin(draft.cursor(),draft.bytes().len()).and_then(|at|super::navigation::word_target(draft.bytes(),at,matches!(key,b'b'|b'B'))){
+                        self.goto.set(at);
+                    }
+                }
                 else if matches!(key,UP|DOWN){
                     let draft=self.flow.draft();
-                    // Empty input starts at the actual caret. A mistyped
-                    // target is never silently replaced by an arrow.
-                    let selected=if self.goto.digits().is_empty()&&!self.goto.overflow(){Some(draft.cursor())}else{self.goto.target(draft.bytes().len())};
+                    let selected=self.goto.origin(draft.cursor(),draft.bytes().len());
                     if let Some((row,col))=selected.and_then(|n|locate_direct(draft.bytes(),n)){
                         let next=if key==UP{row.checked_sub(1)}else{row.checked_add(1)};
                         if let Some(span)=next.and_then(|i|RowStream::new(draft.bytes()).nth(i)){
@@ -588,10 +596,10 @@ mod tests{
         let mut e=LargeEditor::open_large(name(),true,text).unwrap();
         e.key(UP);assert_eq!(e.fields()[1],b"L LEFT R RIGHT G GO");
         assert!(e.pointer_cell(1,15));assert_eq!(e.fields()[0],b"GO BYTE 000/027");
-        assert_eq!(e.fields()[2],b"TYPE BYTE OFFSET");
+        assert_eq!(e.fields()[2],b"TYPE BYTE B/W WORD");
         assert_eq!(e.document_rows(),[false;3]);assert_eq!(e.selection_masks(),[0;3]);
         for &b in b"20"{assert_eq!(e.key(b),Action::Paint);}
-        assert_eq!(e.fields()[2],b"ROW 002 COL 01");
+        assert_eq!(e.fields()[2],b"ROW 002 COL 01 B/W");
         assert_eq!(e.flow.draft().cursor(),0);
         e.key(b'\t');assert_eq!(e.flow.draft().cursor(),0);assert_eq!(e.bytes(),text);
         e.key(b'g');for &b in b"999"{e.key(b);}
@@ -599,7 +607,7 @@ mod tests{
         assert_eq!(e.key(b'\n'),Action::Paint);assert_eq!(e.flow.draft().cursor(),0);
         e.key(b'4');assert_eq!(e.fields()[2],b"MAX THREE DIGITS");
         e.key(b'\n');assert_eq!(e.flow.draft().cursor(),0);
-        assert!(e.pointer_cell(1,16));assert_eq!(e.fields()[2],b"ROW 003 COL 06");
+        assert!(e.pointer_cell(1,16));assert_eq!(e.fields()[2],b"ROW 003 COL 06 B/W");
         assert!(e.pointer_cell(3,1));assert_eq!(e.flow.draft().cursor(),text.len());
         assert_eq!(e.bytes(),text);
         assert_eq!(e.phase(),Phase::Editing);
@@ -613,10 +621,10 @@ mod tests{
         // Next visual row contains only Z followed by a hard LF.
         assert!(e.pointer_cell(3,19));
         assert_eq!(e.fields()[1],b"BYTE 021 H HOME E END");
-        assert_eq!(e.fields()[2],b"ROW 002 COL 02");
+        assert_eq!(e.fields()[2],b"ROW 002 COL 02 B/W");
         assert_eq!(e.flow.draft().cursor(),18);
         e.key(DOWN);assert_eq!(e.fields()[1],b"BYTE 023 H HOME E END");
-        assert_eq!(e.fields()[2],b"ROW 003 COL 02");
+        assert_eq!(e.fields()[2],b"ROW 003 COL 02 B/W");
         e.key(b'\t');assert_eq!(e.flow.draft().cursor(),18);assert_eq!(e.bytes(),original);
         e.key(b'g');for &b in b"999"{e.key(b);}
         e.key(UP);assert_eq!(e.fields()[1],b"BYTE 999 H HOME E END");assert_eq!(e.fields()[2],b"OFFSET OUT OF RANGE");
