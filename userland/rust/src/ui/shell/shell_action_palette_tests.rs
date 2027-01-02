@@ -2572,3 +2572,56 @@ fn query_history_keyboard_clear_has_distinct_cancel_and_commit_stops(){
   assert_eq!(m.recent_commands,recent);assert_eq!(m.command_palette().unwrap().snapshot(),original);
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn launcher_hover_is_visual_only_and_never_acquires_keyboard_or_pointer_authority(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut m=manager();
+  let mut frame=m.frame;frame.width=w;frame.height=h;
+  for (i,window) in frame.windows.iter_mut().enumerate(){window.x=40+220*i as u16;window.y=75+100*i as u16;window.width=320;window.height=240;}
+  frame.pointer_x=w-8;frame.pointer_y=100;
+  m=Manager::new(&frame.wire()).unwrap();
+  let motion=|m:&mut Manager,x:u16,y:u16,buttons:u8|{
+   let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,buttons]).unwrap();
+  };
+  let color=|m:&Manager,y:u16,x:usize|{
+   let mut row=vec![0;usize::from(w)];m.render_row(y,&mut row,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();row[x]
+  };
+  for large in [false,true]{
+   if large{m.access_tools.apply(desktop_accessibility_extra::LARGE_LABELS,&mut m.launcher_focus);m.access_tools.apply(desktop_accessibility_extra::COOL_ACCENT,&mut m.launcher_focus);m.access=HIGH_CONTRAST;}
+   m.control(b"Ka").unwrap();m.control(b"K\t").unwrap();
+   let focus=m.launcher_focus;let windows=m.frame.windows;let front=m.front();assert_eq!(focus,Some(0));
+   let y=h-130;let baseline=color(&m,y,34);
+   motion(&mut m,100,y,0);
+   assert_eq!(color(&m,y,34),if large{0x69d8ff}else{0xf79f3c});
+   assert_eq!(m.launcher_focus,focus);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),front);
+   m.quarantine_pointer();assert_eq!(color(&m,y,34),baseline);
+   motion(&mut m,100,y,1);assert_eq!(color(&m,y,34),baseline);assert_eq!(m.launcher_focus,focus);
+   motion(&mut m,100,y,0);assert_eq!(m.launcher_focus,focus);
+   motion(&mut m,w-8,100,0);assert_eq!(color(&m,y,34),baseline);
+   m.control(b"K\n").unwrap();assert_eq!(m.front(),1);assert!(!m.frame.launcher);
+  }
+ }
+}
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn pointer_cue_is_absent_on_disabled_recipe_and_confirmation_controls(){
+ let mut m=manager();let (w,h)=m.dimensions();
+ let point=|m:&mut Manager,x:u16,y:u16|{let [a,b]=x.to_le_bytes();let [c,d]=y.to_le_bytes();m.control(&[b'M',a,b,c,d,0]).unwrap();};
+ let pixel=|m:&Manager,x:usize,y:u16|{let mut r=vec![0;usize::from(w)];m.render_row(y,&mut r,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();r[x]};
+ m.control(b"Ka").unwrap();click(&mut m,84,h-90);click(&mut m,84,h-57);
+ click(&mut m,245,h-102);click(&mut m,84,h-76);
+ let selected=m.launcher_focus;
+ assert!(m.studio.is_some_and(|s|!s.enabled(StudioAction::PreviewRecipe)));
+ point(&mut m,w-8,100);let baseline=pixel(&m,34,h-130);
+ point(&mut m,100,h-130);assert_eq!(pixel(&m,34,h-130),baseline);
+ assert_eq!(m.launcher_focus,selected);assert!(m.theme==CrystalLight);
+ m.control(b"Ka").unwrap();m.control(b"Ka").unwrap();m.control(b"Vj").unwrap();
+ let choice=m.launcher_choices().iter().enumerate().find(|(slot,c)|m.launcher_focus!=Some(*slot)&&m.launcher_choice_enabled(c.1)).unwrap().1;
+ let (x,b,wc,hc)=expand_choice_rect(choice.0);let y=i32::from(h)-b+hc/2;
+ point(&mut m,w-8,100);let baseline=pixel(&m,(x+2)as usize,y as u16);
+ point(&mut m,(x+wc/2)as u16,y as u16);assert_eq!(pixel(&m,(x+2)as usize,y as u16),baseline);
+ assert!(m.session.is_some());
+}

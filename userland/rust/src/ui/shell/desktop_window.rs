@@ -5112,6 +5112,14 @@ impl Manager{
       r.fill(x+1,h-bottom+12,6,8,rgb(sample));
      }
     }
+    #[cfg(not(feature="slint-about"))]
+    if enabled&&self.launcher_focus!=Some(slot)&&!self.down&&!self.recovery_release
+       &&self.session.is_none()&&launcher_hit((left,bottom,width,rows),self.frame.pointer_x,self.frame.pointer_y,height){
+     // Released pointer location is only a visual cue in the unused
+     // left gutter. It never changes focus, selection, or action authority.
+     let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
+     r.fill(left+2,h-bottom+2,3,rows-4,cue);
+    }
     if self.launcher_focus==Some(slot){
      // Paired light and dark bands keep focus visible on both light and dark choices.
      let cue=if self.access_tools.cool(){color(105,216,255)}else{accent};
