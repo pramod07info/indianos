@@ -10561,6 +10561,18 @@ def verify_switcher_cancel_button(frame, *, large: bool=False) -> None:
                 raise AssertionError("Switcher Cancel control lost a glyph or its background")
 
 
+def verify_switcher_hover(frame, target: str, *, large: bool=False) -> None:
+    width,height=frame[:2];left=(width-432)//2;top=(height-(204 if large else 176))//2
+    accent=bytes((105,216,255) if large else (247,159,60))
+    y=top+(16 if target=="cancel" else 58)
+    if color_at(frame,left+417,y)!=accent:
+        raise AssertionError("Switcher hover edge is missing")
+    pitch=56 if large else 42
+    if (color_at(frame,left+17,top+50)!=bytes((236,241,253)) or
+            color_at(frame,left+17,top+50+pitch)!=bytes((83,65,145))):
+        raise AssertionError("Unpressed hover changed switcher keyboard selection")
+
+
 def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int, int]) -> None:
     opened = "desktop Window Switcher opened"
     selection = "desktop Window Switcher selection changed"
@@ -10604,6 +10616,15 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     verify_switcher_geometry(active, 1)
     verify_text_pixels(active, "switcher-footer", "TAB MOVE  ENTER SWITCH  A CANCEL")
     verify_text_pixels(active, "desktop-active-app", "FILES ACTIVE")
+    # Released motion offers a distinct cue, not a selection or activation.
+    hover=((width-432)//2+35,(height-176)//2+68)
+    move_pointer(session,park,hover)
+    hovered=shot("unpressed-hover")
+    verify_switcher_hover(hovered,"files")
+    verify_text_pixels(hovered,"desktop-active-app","FILES ACTIVE")
+    move_pointer(session,hover,park)
+    cleared=shot("unpressed-hover-cleared")
+    selected(cleared,1);verify_switcher_geometry(cleared,1)
     acknowledged_key(session, "tab", selection)
     changed_selection = shot("selection")
     selected(changed_selection, 0)
@@ -10617,6 +10638,7 @@ def exercise_window_switcher(session: QemuSession, folder: Path, size: tuple[int
     verify_switcher_cancel_button(shot("explicit-cancel-ready"))
     target=((width-432)//2+370,(height-176)//2+20)
     move_pointer(session,park,target)
+    verify_switcher_hover(shot("explicit-cancel-hover"),"cancel")
     pointer_button(session,target,1)
     since=len(session.output)
     pointer_button(session,target,0)
