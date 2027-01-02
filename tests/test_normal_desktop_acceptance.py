@@ -266,6 +266,19 @@ class PhysicalKeyPreflight(unittest.TestCase):
             with self.subTest(script=script):
                 self.assertEqual(literal_physical_key_errors((ROOT / "tools" / script).read_text()), [])
 
+    def test_files_digit_helper_requires_exact_single_digit_and_fresh_files_ack(self):
+        for digit in "0123456789":
+            session=Mock();session.output=b"prior bytes"
+            with self.assertRaisesRegex(AssertionError,"invalid frame publication boundary"):
+                harness.files_digit_key(session,digit)
+            session.hmp.assert_called_once_with(f"sendkey {digit} 80")
+            session.until.assert_called_once_with("desktop Files browser action acknowledged",20,since=len(session.output))
+        for invalid in ("","02","q","9;quit","٠"):
+            session=Mock();session.output=b""
+            with self.assertRaises(AssertionError):
+                harness.files_digit_key(session,invalid)
+            session.hmp.assert_not_called();session.until.assert_not_called()
+
     def test_rejects_the_previous_notes_help_failure_and_unapproved_tokens(self):
         source = """
 acknowledged_key(session, "2")
