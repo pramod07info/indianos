@@ -436,7 +436,7 @@ fn rear_areas(front:u8,windows:[WindowFrame;2])->Option<(u32,u32,u32)>{
 /// Count the union of visible window bounds clipped to the usable work
 /// area (not content, transient overlays or detected physical pixels).
 #[cfg(not(feature="slint-about"))]
-fn workspace_usage(width:u16,height:u16,windows:[WindowFrame;2])->Option<(u32,u32,u32,u32)>{
+pub(super) fn workspace_usage(width:u16,height:u16,windows:[WindowFrame;2])->Option<(u32,u32,u32,u32)>{
     let bottom=u32::from(height.checked_sub(42)?);
     let total=u32::from(width).checked_mul(bottom.checked_sub(48)?)?;
     if total==0{return None;}
@@ -454,6 +454,16 @@ fn workspace_usage(width:u16,height:u16,windows:[WindowFrame;2])->Option<(u32,u3
     let free=total.checked_sub(used)?;
     let percent=(u64::from(used)*100/u64::from(total)) as u32;
     Some((total,used,free,percent))
+}
+/// Shared caption for the actual live and proposed work-area maps.
+#[cfg(not(feature="slint-about"))]
+pub(super) fn free_caption(width:u16,height:u16,windows:Option<[WindowFrame;2]>)->([u8;20],usize){
+    let mut label=[b' ';20];label[..8].copy_from_slice(b"FREE PX ");
+    let n=if let Some((_,_,free,_))=windows.and_then(|w|workspace_usage(width,height,w)){
+        let (digits,n)=super::desktop_capacity::decimal(u64::from(free));
+        label[8..8+n].copy_from_slice(&digits[..n]);8+n
+    }else{label[8..12].copy_from_slice(b"NONE");12};
+    (label,n)
 }
 fn mix(a:u32,b:u32,masks:[u32;3])->u32{
     masks.into_iter().fold(a & !(masks[0]|masks[1]|masks[2]),|out,mask|{
@@ -666,6 +676,12 @@ mod tests {
         let both=[w(0,0,u16::MAX,u16::MAX,false);2];
         assert_eq!(workspace_usage(u16::MAX,u16::MAX,both),Some((u32::from(u16::MAX)*(u32::from(u16::MAX)-90),u32::from(u16::MAX)*(u32::from(u16::MAX)-90),0,100)));
         assert_eq!(workspace_usage(640,90,both),None);
+        let (label,n)=free_caption(640,480,None);assert_eq!(&label[..n],b"FREE PX NONE");
+        let (label,n)=free_caption(640,90,Some(both));assert_eq!(&label[..n],b"FREE PX NONE");
+        let (label,n)=free_caption(640,480,Some(both));assert_eq!(&label[..n],b"FREE PX 0");
+        let empty=[w(0,0,u16::MAX,u16::MAX,true);2];
+        let (label,n)=free_caption(u16::MAX,u16::MAX,Some(empty));
+        assert_eq!(&label[..n],format!("FREE PX {}",u32::from(u16::MAX)*(u32::from(u16::MAX)-90)).as_bytes());
     }
     #[cfg(not(feature="slint-about"))]
     #[test]
