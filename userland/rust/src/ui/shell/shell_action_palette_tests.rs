@@ -2544,3 +2544,31 @@ fn query_clear_input_loss_preserves_history_but_replacement_compositor_never_inh
   assert!(!replacement.query_can_undo());
  }
 }
+
+#[cfg(not(feature="slint-about"))]
+#[test]
+fn query_history_keyboard_clear_has_distinct_cancel_and_commit_stops(){
+ for (w,h) in [(640u16,480u16),(1280,800)]{
+  let mut wire=manager().wire();
+  wire[8..10].copy_from_slice(&w.to_le_bytes());wire[10..12].copy_from_slice(&h.to_le_bytes());
+  wire[32..34].copy_from_slice(&290u16.to_le_bytes());wire[34..36].copy_from_slice(&170u16.to_le_bytes());
+  let mut m=Manager::new(&wire).unwrap();
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"console");m.control(b"K\n").unwrap();
+  if m.launcher_mode()!=0{m.control(b"Ka").unwrap();}
+  let saved=m.query_history.item(0).unwrap();let recent=m.recent_commands;
+  app_search(&mut m);click(&mut m,260,h-240);type_bytes(&mut m,b"help");
+  let original=m.command_palette().unwrap().snapshot();
+  click(&mut m,190,h-80);
+  m.control(&[b'K',0x10]).unwrap();assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::QueryOpen));
+  m.control(b"K\n").unwrap();assert!(m.query_open());
+  m.control(&[b'K',0x10]).unwrap();assert!(matches!(m.launcher_choices()[m.launcher_focus.unwrap()].1,LauncherAction::QueryClear));
+  m.control(b"K\n").unwrap();assert!(m.query_clear());
+  m.control(b"K\t").unwrap();m.control(b"K\n").unwrap();
+  assert!(m.query_open()&&!m.query_clear());assert_eq!(m.query_history.item(0),Some(saved));
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert!(m.query_clear());
+  m.control(&[b'K',0x10]).unwrap();m.control(b"K\n").unwrap();
+  assert!(m.query_open()&&!m.query_clear());assert!(m.query_history.item(0).is_none());
+  assert_eq!(m.recent_commands,recent);assert_eq!(m.command_palette().unwrap().snapshot(),original);
+ }
+}
