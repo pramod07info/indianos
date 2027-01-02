@@ -197,3 +197,32 @@ pointer recall, explicit clear/cancel, input loss, and exact independent
 bounds. The physical-input QEMU journey must pass on the exact PR head
 before publication; host frame or model tests alone are not guest,
 hardware, or production desktop qualification.
+
+### Native Notes and Files input reliability
+
+The 256-byte Notes editor adds a visible **ALL** title control (A) in
+Selection, including multi-row, hard-line-break and trailing-space
+content. C copies exactly, X cuts only the local draft, and PST (P)
+replaces an explicitly selected range from the private clipboard.
+Undo/redo operates on the exact draft. In Go To, B and W preview the
+previous and next space/newline-separated token start; Enter confirms
+only the caret. The compact 40-byte editor retains its former controls.
+None of these actions grants read/write authority or silently saves a file.
+
+Files rejects a filename search beyond the existing 15-byte name limit
+rather than accepting its shorter prefix. During rejection the actual
+listing rows and Done control are suppressed; Backspace recovers the
+retained prefix, Up cancels to the exact preceding query and selection,
+and the user must explicitly confirm. The numeric result jump likewise
+rejects a third digit even when its first two are a valid rank.
+Backspace restores the retained two digits for a new confirmation.
+Both remain session-only and cannot open a file via a stale row.
+
+The new native host Notes receipts cover 968 exact page/selection records
+(61,020 bytes, SHA-256
+`c7cd3519b70202998970447a73624a1732f0aefe3f776fbc1934bc2dbb67317c`),
+including exact Select All, word previews, replacement and undo.
+The separate 2,728-field-set navigation receipt reflects the intentional
+visible word-control labels, 212,062 bytes, SHA-256
+`aae78e4374f31884cbd3b776790f5b1272c556d5ff0a339438d1014094a648a7`.
+Existing cold-read/save and real physical QEMU checks remain required.
