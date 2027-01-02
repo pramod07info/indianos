@@ -251,3 +251,32 @@ and 100.39 ms after, with every sample at least the requested 100 ms.
 This is a host-idle polling result, not a measured QEMU runtime reduction.
 The physical guest path retains fresh per-event acknowledgments, explicit
 settle times and the complete screenshot and storage checks.
+
+### Native command search: compact ranks and exact stable order
+
+The native command palette retains catalog IDs instead of copies of each
+command. The catalog is unchanged. Scoring is performed once per eligible
+entry per search; stable score ordering, case-insensitive alphabetical
+ordering, category and alias policy, match reasons and page coverage are
+preserved. Slint's opt-in path remains separate.
+
+The isolated seven-pair host benchmark uses the same checked query and
+route sequence before and after, with production-style z/fat-LTO. The
+palette value changed from 1,936 to 232 bytes (87.99% smaller). Median
+microseconds from the real host ranking loop were:
+
+| Query | Rust 1.96 before / after | Rust 1.101 before / after |
+| --- | ---: | ---: |
+| Broad | 91,364 / 37,806 | 88,024 / 33,006 |
+| Alias | 174,951 / 59,182 | 175,400 / 54,548 |
+| Missing | 164,433 / 55,937 | 151,519 / 57,508 |
+| App | 81,395 / 26,705 | 78,060 / 25,744 |
+
+This is a 2.42–3.22× scoped host improvement, not a guest or overall OS
+speed claim. The exact independent rank receipt covers 810 query/rule
+states, including overflow, empty rankings and page boundaries. Its
+237,042 bytes matched the original catalog policy across the two
+compilers and baseline/size-optimized profiles, SHA-256
+`dcde7ca19883270191c78d6c7441fe587b4c0bb03eec0114e4072efa40ce1cd1`.
+The verifier rejects missing/extra page records and wrong route IDs.
+The CI contract retains physical-input QEMU and exact rendered states.
