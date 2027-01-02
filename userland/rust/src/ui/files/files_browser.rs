@@ -380,9 +380,11 @@ impl Browser {
     pub fn shortlist_plan(&self) -> ShortlistPlan {
         let mut result=ShortlistPlan{additions:[None;SHORTLIST_LIMIT],missing:0,
             free:SHORTLIST_LIMIT-self.shortlist().2,before:self.shortlist};
-        for entry in self.ordered_matches().0.into_iter().flatten(){
-            if self.shortlist.contains(&Some(entry)){continue;}
-            if result.missing<SHORTLIST_LIMIT{result.additions[result.missing]=Some(entry);}
+        let (ranked,total)=self.rank_ids(&self.current_view(),true);
+        for &id in &ranked[..total]{
+            let entry=self.entries[usize::from(id)];
+            if self.shortlist.contains(&entry){continue;}
+            if result.missing<SHORTLIST_LIMIT{result.additions[result.missing]=entry;}
             result.missing+=1;
         }
         result
