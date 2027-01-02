@@ -216,6 +216,12 @@ def verify(output: Path, width: int, height: int) -> None:
     for name,mode in (("wallpaper-baseline","GRADIENT"),("wallpaper-horizon","HORIZON"),("wallpaper-glow","GLOW")):
         verify_wallpaper_profile(frame(name),mode)
     verify_wallpaper_profile(frame("wallpaper-canceled"),"GRADIENT",style_ui=False)
+    verify_large_native_fields(frame("style-large-baseline"),((42,254,145,"FOCUS ACCENT"),
+        (205,254,145,"WALLPAPER"),(65,231,120,"AMBER"),(205,231,100,"GRADIENT"),(310,231,42,"1/5")))
+    for name in ("style-large-horizon","style-large-return"):
+        verify_large_native_fields(frame(name),((65,231,120,"MINT"),(205,231,100,"HORIZON"),(310,231,42,"4/5")))
+    verify_wallpaper_profile(frame("style-large-canceled"),"GRADIENT",style_ui=False)
+
     verify_text_pixels(frame("tour-start"),"help-tour-progress","1/13 0 READ")
     index=frame("tour-index-second")
     verify_text_pixels(index,"help-tour-index-lesson-4","DESKTOP TOOLS")

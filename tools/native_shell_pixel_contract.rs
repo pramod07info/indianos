@@ -532,6 +532,20 @@ fn main(){
         capture_scene(&m,out,"switcher-hover-cancel");
         capture(&mut m,out,"switcher-hover-cleared");
 
+        let mut style=manager(w,h);
+        key(&mut style,b'a');key(&mut style,b'g');click(&mut style,115,h-237);
+        click(&mut style,275,h-274);click(&mut style,110,h-200);
+        click(&mut style,110,h-242);click(&mut style,110,h-118);click(&mut style,110,h-149);
+        key(&mut style,b'a');key(&mut style,b'a');
+        for _ in 0..3{key(&mut style,0x10);}
+        key(&mut style,b'\n');key(&mut style,0x10);key(&mut style,b'\n');
+        click(&mut style,245,h-102);capture(&mut style,out,"style-large-baseline");
+        click(&mut style,245,h-168);
+        for _ in 0..3{click(&mut style,100,h-142);}
+        capture(&mut style,out,"style-large-horizon");
+        click(&mut style,245,h-194);click(&mut style,100,h-90);
+        capture(&mut style,out,"style-large-return");
+        click(&mut style,100,h-90);key(&mut style,b'a');capture(&mut style,out,"style-large-canceled");
         let mut m=manager(w,h);
         key(&mut m,b'a');key(&mut m,b'g');click(&mut m,115,h-237);
         click(&mut m,275,h-274);click(&mut m,110,h-200);
