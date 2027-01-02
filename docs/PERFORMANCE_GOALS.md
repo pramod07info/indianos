@@ -169,7 +169,7 @@ and the strict verifier for four named frame directories:
 python3 tools/verify_native_shell_frame_profiles.py \
   --profile rust196-s=frames-196-s --profile rust196-z=frames-196-z \
   --profile rust101-s=frames-101-s --profile rust101-z=frames-101-z \
-  --expected-per-view 287 --output native-shell-four-profiles.json
+  --expected-per-view 289 --output native-shell-four-profiles.json
 ```
 
 The measured checkpoint contained 250 scenarios per viewport; the later
@@ -179,7 +179,15 @@ the block checkpoint requires 280 each. Those 560 host frames agree
 across baseline -O and the native z/LTO profile on both compilers,
 including the complete block and custom-size journeys. Duration
 arithmetic adds seven further scenarios per viewport, making the current
-strict host contract 287 per viewport.
+strict host contract 287 per viewport before Compare Fit. The latter adds
+two frames per viewport (four-preset spare/shortfall and return to Counts),
+bringing the strict receipt to 289. It is purely hypothetical arithmetic
+over the independently entered forward payload and reverse capacity.
+Unsigned values are spare bytes, a minus prefix means shortfall, and
+zero is exact fit; missing or overflowing values are explicit, never
+treated as zero. The chosen custom block and both input registers are
+unchanged. Guest verification must still prove the real keyboard/pointer
+path, missing-limit state, and exact return without device access.
 After that feature was added, all 16 native compositor configurations
 (normal, FPU, lock, two storage-writer variants, G7, Slint input and timer
 fixtures on both compilers) still passed at 120/128 or 121/128 pages,
