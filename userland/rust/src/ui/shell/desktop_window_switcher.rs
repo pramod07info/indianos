@@ -256,6 +256,31 @@ mod tests {
             assert!(x > 0 && y > 48 && x + WIDTH < width && y + HEIGHT < height - 42);
         }
     }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn hover_never_selects_arms_or_restores_and_clears_on_keyboard_and_quarantine(){
+        for (w,h) in [(640,480),(1280,800)]{
+            for large in [false,true]{
+                let mut s=Switcher::new(1).with_access(large,true,true);
+                let layout=s.layout();let (x,y)=layout.origin(w,h);
+                let files=(x+40,y+ROW_TOP+5);let terminal=(files.0,files.1+layout.pitch);
+                let cancel=(x+CANCEL_LEFT+5,y+16);
+                for (point,target) in [(files,Some(0)),(terminal,Some(1)),(cancel,Some(CANCEL_TARGET)),((0,0),None)]{
+                    assert_eq!(s.pointer((w,h),point,false,false,false),Decision::Stay);
+                    assert_eq!(s.hovered,target);assert_eq!(s.selected,1);assert!(s.pressed.is_none());
+                }
+                s.pointer((w,h),files,false,false,false);
+                assert_eq!(s.key(b'\n'),Decision::Activate(2));assert!(s.hovered.is_none());
+                s.pointer((w,h),cancel,false,false,false);assert_eq!(s.key(b'1'),Decision::Stay);
+                assert!(s.hovered.is_none());assert_eq!(s.selected,0);
+                s.pointer((w,h),terminal,false,false,false);
+                assert_eq!(s.pointer((w,h),terminal,false,true,true),Decision::Stay);
+                assert!(s.hovered.is_none()&&s.pressed.is_none());assert_eq!(s.selected,0);
+                assert_eq!(s.pointer((w,h),terminal,true,false,true),Decision::Stay);
+                assert!(s.hovered.is_none());
+            }
+        }
+    }
     #[test]
     fn release_must_match_press_and_cannot_rearm_after_leaving() {
         let mut s = Switcher::new(1);
