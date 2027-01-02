@@ -2311,10 +2311,10 @@ class NormalDesktopControls(unittest.TestCase):
                  "REQUIRED BLOCKS",str(block_counts[-1]),"LIMIT WHOLE BLOCKS",str(2000000000//65536),"LIMIT REM BYTES",str(2000000000%65536),str(2000000000%65536)])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-title"],["COMPARE FIT"]*2)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-heading"],["PRESET BLOCK BYTES"]*2)
-            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-mode"],["+ SPARE / - SHORT BYTES"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-mode"],["SPARE / - SHORT BYTES"]*2)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-size"],list(map(str,block_sizes))*2)
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-block-gap-value"],
-                ["CHECK COUNT INPUT"]*4+[f"{2000000000-total:+d}" for total in block_totals]+[f"{2000000000-block_totals[-1]:+d}"])
+                ["CHECK COUNT INPUT"]*4+[f"{2000000000-total:d}" for total in block_totals]+[f"{2000000000-block_totals[-1]:d}"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-status"],["CHECK COUNT INPUT","CHECK COUNT INPUT","SHORTFALL B","SHORTFALL B","SHORTFALL B"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="capacity-fit-limit"],["NOT AVAILABLE","2000000000","2000000000"])
             usage=[("capacity-unit-counts",v) for v in ["USED FLOOR PERCENT","OVER CAPACITY","SHORTFALL B",str(1099511627899-2000000000),"COVERAGE FLOOR PERCENT","0"]]

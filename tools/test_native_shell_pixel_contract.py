@@ -515,10 +515,10 @@ def verify(output: Path, width: int, height: int) -> None:
     gap=frame("capacity-block-gap-entered")
     verify_text_pixels(gap,"capacity-block-gap-title","COMPARE FIT")
     verify_text_pixels(gap,"capacity-block-gap-heading","PRESET BLOCK BYTES")
-    verify_text_pixels(gap,"capacity-block-gap-mode","+ SPARE / - SHORT BYTES")
+    verify_text_pixels(gap,"capacity-block-gap-mode","SPARE / - SHORT BYTES")
     for i,size in enumerate((512,4096,8192,65536)):
         verify_text_pixels(gap,"capacity-block-gap-size",str(size),(0,23*i))
-        verify_text_pixels(gap,"capacity-block-gap-value",f"{exact_input-((required+size-1)//size)*size:+d}",(0,23*i))
+        verify_text_pixels(gap,"capacity-block-gap-value",f"{exact_input-((required+size-1)//size)*size:d}",(0,23*i))
     verify_text_pixels(frame("capacity-block-gap-return"),"capacity-block-limit-fields","LIMIT REM BYTES",(0,92))
     verify_text_pixels(frame("capacity-block-limit-back"),"capacity-block-fit-fields","PADDED SHORTFALL",(0,92))
     verify_text_pixels(frame("capacity-block-fit-back"),"capacity-block-scale","65536")

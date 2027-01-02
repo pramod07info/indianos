@@ -62,7 +62,7 @@ impl BlockLimit{
  }
 }
 /// Signed display of independent payload allocation against a hypothetical
-/// capacity. A positive number is spare bytes (including exact fit +0),
+/// capacity. A positive number is spare bytes (including exact fit 0),
 /// a negative number is shortfall, and unavailable inputs never become zero.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 enum BlockGap{Spare(u64),Short(u64),MissingPayload,MissingLimit,Overflow}
@@ -387,7 +387,7 @@ impl Capacity{
   let (payload,limit)=self.fit_inputs();
   let mut show=|x,off,width,text:&[u8]|fitted_label(row,x,h-off,width,text,large,ink);
   show(42,254,300,b"PRESET BLOCK BYTES");
-  show(42,231,300,b"+ SPARE / - SHORT BYTES");
+  show(42,231,300,b"SPARE / - SHORT BYTES");
   for (i,size) in BlockSize::ALL.into_iter().enumerate(){
    let off=208-23*i as i32;
    let (digits,n)=decimal(size.bytes());show(42,off,66,&digits[..n]);
@@ -395,8 +395,9 @@ impl Capacity{
    match gap{
     BlockGap::Spare(amount)|BlockGap::Short(amount)=>{
      let (digits,n)=decimal(amount);let mut text=[0;21];
-     text[0]=if matches!(gap,BlockGap::Short(_)){b'-'}else{b'+'};
-     text[1..1+n].copy_from_slice(&digits[..n]);show(108,off,234,&text[..1+n]);
+     let start=usize::from(matches!(gap,BlockGap::Short(_)));
+     if start!=0{text[0]=b'-';}
+     text[start..start+n].copy_from_slice(&digits[..n]);show(108,off,234,&text[..start+n]);
     }
     BlockGap::MissingPayload=>show(108,off,234,b"CHECK BYTE INPUT"),
     BlockGap::MissingLimit=>show(108,off,234,b"CHECK COUNT INPUT"),
@@ -1161,8 +1162,8 @@ mod tests{
     let counts=m.capacity;
     m.control(b"K\t").unwrap();assert_eq!(m.launcher_focus,Some(1));m.control(b"K\n").unwrap();
     assert!(m.capacity.block_gap_review);assert_eq!(m.launcher_focus,Some(0));
-    verify(&mut m,&[(42,254,300,b"PRESET BLOCK BYTES"),(42,231,300,b"+ SPARE / - SHORT BYTES"),
-       (42,208,66,b"512"),(108,208,234,b"+464"),(42,185,66,b"4096"),(108,185,234,b"-2096"),
+    verify(&mut m,&[(42,254,300,b"PRESET BLOCK BYTES"),(42,231,300,b"SPARE / - SHORT BYTES"),
+       (42,208,66,b"512"),(108,208,234,b"464"),(42,185,66,b"4096"),(108,185,234,b"-2096"),
        (42,162,66,b"8192"),(108,162,234,b"-6192"),(42,139,66,b"65536"),(108,139,234,b"-63536")]);
     m.control(b"U9").unwrap();m.control(b"Us").unwrap();m.control(b"K\n").unwrap();
     assert_eq!(m.capacity,counts);assert_eq!(m.launcher_focus,Some(1));
@@ -1182,6 +1183,15 @@ mod tests{
     click(&mut m,100,height-62);click(&mut m,310,height-62);
     assert_eq!(m.capacity.plan,before.plan);assert_eq!(m.capacity.value,before.value);assert_eq!(m.capacity.other,before.other);
     assert_eq!(m.frame.windows,windows);
+    // The widest supported 20-digit shortfall needs the entire 21-glyph
+    // lane. Preserve every digit at both accessibility scales.
+    m.capacity=Capacity::seeded(u64::MAX-65535);m.capacity.apply(Key::Swap);digits(&mut m.capacity,b"0");m.capacity.apply(Key::Swap);
+    m.capacity.apply(Key::Overview);m.capacity.apply(Key::PlanOpen);m.capacity.apply(Key::BlockOpen);
+    m.capacity.apply(Key::BlockFit);m.capacity.apply(Key::BlockLimitOpen);m.capacity.apply(Key::BlockGapOpen);
+    verify(&mut m,&[(108,208,234,b"-18446744073709486080"),(108,139,234,b"-18446744073709486080")]);
+    m.capacity=Capacity::seeded(u64::MAX);m.capacity.apply(Key::Overview);m.capacity.apply(Key::PlanOpen);
+    m.capacity.apply(Key::BlockOpen);m.capacity.apply(Key::BlockFit);m.capacity.apply(Key::BlockLimitOpen);m.capacity.apply(Key::BlockGapOpen);
+    verify(&mut m,&[(108,208,234,b"OUT OF RANGE"),(108,139,234,b"OUT OF RANGE")]);
    }
   }
  }
