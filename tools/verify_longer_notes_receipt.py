@@ -77,6 +77,9 @@ LARGE_PIXELS={
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-cut-local.ppm": (("RANGE CUT LOCAL",0,False),),
     "larger-document-cold-1-pasted-local.ppm": (("PASTED LOCAL TEXT",0,False),),
+    "larger-document-cold-1-selected-paste-range.ppm": (("SEL 246-256 C COPY ALL",-58,False),
+        (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
+    "larger-document-cold-1-selected-paste-local.ppm": (("RANGE PASTED LOCAL",0,False),),
     "larger-document-cold-1-clipboard-restored.ppm": (("EDIT longdoc C16",-58,True),
         (">"+LARGER_NOTE_BODY[-15:].decode(),-38,True)),
     "larger-document-cold-1-preview.ppm": (("SAVE longdoc",-58,True),
@@ -199,7 +202,8 @@ def verify_larger(manifest:Path,revision:str,viewport:str,iso_sha256:str)->None:
         raise ValueError("incorrect larger revision, viewport, ISO or boot count")
     indexed=verify_index(manifest,result,geometry,"larger-document-cold-",LARGE_PIXELS)
     for boot,label,mask in ((1,"select-all-keyboard",(1<<16)-2),
-                            (1,"selected-tail",31<<11),(1,"clipboard-restored",0),
+                            (1,"selected-tail",31<<11),(1,"selected-paste-range",((1<<16)-2)^((1<<6)-2)),
+                            (1,"clipboard-restored",0),
                             (2,"find-selected",(1<<15)-2),(2,"select-all-pointer",(1<<16)-2),
                             (2,"find-cancelled",0)):
         frame=parse_ppm(indexed[f"larger-document-cold-{boot}-{label}.ppm"])
