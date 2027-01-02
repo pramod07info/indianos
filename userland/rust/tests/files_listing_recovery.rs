@@ -3092,3 +3092,21 @@ fn native_files_filter_overflow_never_accepts_valid_prefix_or_opens_a_row(){
  assert!(second.edit(&mut browser,0x10)==FilterEdit::Canceled);
  assert_eq!(browser.query(),b"");assert_eq!(browser.selected(),original);
 }
+
+#[test]
+fn numeric_jump_overflow_rejects_even_valid_two_digit_prefix_and_keeps_exact_selection(){
+ use files_browser_view::jump_result_fields;
+ let mut b=Browser::new();b.refresh(b"f:a\nf:b\nf:c\n").unwrap();
+ let original=b.selected();for key in b"029"{assert!(b.edit_result_jump(*key));}
+ assert!(b.result_jump_rejected());assert!(!b.edit_result_jump(b'7'));
+ let fields=jump_result_fields(&b,ListingStatus::Ready,b"");
+ assert_eq!(fields[2].bytes(),b"ROW 02");
+ assert_eq!(fields[3].bytes(),b"MAX 2 USE BACKSPACE");
+ assert_eq!(fields[6].bytes(),b"BS RECOVER TAB BACK");
+ assert_eq!(b.select_result_jump(),Err(b"MAX TWO DIGITS".as_slice()));
+ assert_eq!(b.selected(),original);assert!(b.edit_result_jump(127));
+ assert!(!b.result_jump_rejected());assert_eq!(b.result_jump_input(),b"02");
+ assert_eq!(b.select_result_jump(),Ok(()));assert_eq!(b.selected().unwrap().name.as_bytes(),b"b");
+ b.edit_result_jump(b'3');assert!(b.result_jump_rejected());b.clear_result_jump();
+ assert!(!b.result_jump_rejected());assert!(b.result_jump_input().is_empty());
+}
