@@ -2638,12 +2638,19 @@ fn title_control_hover_respects_topmost_window_and_never_changes_focus_until_cli
  let (left,top)=title_action(frame.windows[0],FILES_MINIMIZE_RIGHT);
  let before=pixel(&m,left+2,top+14);let windows=m.frame.windows;
  motion(&mut m,(left+12)as u16,(top+5)as u16,0);
- assert_eq!(m.window_at((left+12)as u16,(top+5)as u16),Some(1));
+ assert_eq!(m.window_at((left+12)as u16,(top+5)as u16),Some(1));assert!(m.title_tooltip().is_none());
  assert_eq!(pixel(&m,left+2,top+14),before);
  motion(&mut m,(left+6)as u16,(top+5)as u16,0);
  assert_eq!(m.window_at((left+6)as u16,(top+5)as u16),Some(0));
  assert_eq!(pixel(&m,left+2,top+14),0xf79f3c);assert_eq!(m.frame.windows,windows);assert_eq!(m.front(),2);
- m.control(b"Ka").unwrap();assert_eq!(pixel(&m,left+2,top+14),before);
+ let (tip_x,tip_y,label)=m.title_tooltip().unwrap();assert_eq!(label,b"MINIMIZE FILES");
+ assert_eq!(tip_y,110);
+ for row in tip_y+6..tip_y+20{
+  let mut actual=vec![0;1280];m.render_row(row as u16,&mut actual,[0xff0000,0xff00,0xff],|_,_,_|Some(())).unwrap();
+  let mut expected=vec![0;1280];SceneRow{y:row,pixels:&mut expected}.text(tip_x+10,tip_y+6,label,0x263550);
+  let x=(tip_x+10)as usize;assert!(actual[x..x+220].iter().zip(&expected[x..x+220]).all(|(&a,&b)|(a==0x263550)==(b==0x263550)));
+ }
+ m.control(b"Ka").unwrap();assert_eq!(pixel(&m,left+2,top+14),before);assert!(m.title_tooltip().is_none());
  m.control(b"Ka").unwrap();
  click(&mut m,(left+6)as u16,(top+5)as u16);
  assert!(m.frame.windows[0].minimized);assert_eq!(m.front(),2);
@@ -2651,8 +2658,12 @@ fn title_control_hover_respects_topmost_window_and_never_changes_focus_until_cli
  let (left,top)=title_action(m.frame.windows[0],tile_action_right(0));
  let windows=m.frame.windows;motion(&mut m,(left+9)as u16,(top+9)as u16,0);
  assert_eq!(pixel(&m,left+2,top+14),0xf79f3c);assert_eq!(m.frame.windows,windows);
+ assert_eq!(m.title_tooltip().unwrap().2,b"TILE WINDOWS");
  click(&mut m,(left+9)as u16,(top+9)as u16);
  assert!(m.floating.is_some());assert_ne!(m.frame.windows,windows);
+ let (left,top)=title_action(m.frame.windows[0],tile_action_right(0));
+ motion(&mut m,(left+9)as u16,(top+9)as u16,0);
+ assert_eq!(m.title_tooltip().unwrap().2,b"RESTORE LAYOUT");
 }
 
 #[cfg(not(feature="slint-about"))]

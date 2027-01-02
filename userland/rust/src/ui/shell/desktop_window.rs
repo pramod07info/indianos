@@ -1622,6 +1622,22 @@ impl Manager{
   else{return None;};
   Some(((left+w/2-120).clamp(8,i32::from(self.frame.width)-248),label))
  }
+ #[cfg(not(feature="slint-about"))]
+ fn title_tooltip(&self)->Option<(i32,i32,&'static [u8])>{
+  if !self.tooltip_allowed(){return None;}
+  let (x,y)=(self.frame.pointer_x,self.frame.pointer_y);
+  let slot=self.window_at(x,y)?;
+  let window=self.frame.windows[slot];
+  let (right,label)=if let Some(right)=Self::minimize_action_right(slot,window).filter(|&r|title_action_hit(window,r,x,y)){
+   (right,if slot==0{b"MINIMIZE FILES".as_slice()}else{b"MINIMIZE TERMINAL"})
+  }else if self.tile_action_available(window)&&title_action_hit(window,tile_action_right(slot),x,y){
+   (tile_action_right(slot),if self.floating.is_some(){b"RESTORE LAYOUT".as_slice()}else{b"TILE WINDOWS"})
+  }else{return None;};
+  let (control_left,_)=title_action(window,right);
+  let top=i32::from(window.y)+35;
+  if top+26>i32::from(self.frame.height)-42{return None;}
+  Some(((control_left+9-120).clamp(8,i32::from(self.frame.width)-248),top,label))
+ }
  fn window_at(&self,x:u16,y:u16)->Option<usize>{
   let front=usize::from(self.frame.front-1);
   [front,1-front].into_iter().find(|&index|{
@@ -4179,11 +4195,16 @@ impl Manager{
   }
   let mut r=SceneRow{y:i32::from(y),pixels};
   #[cfg(not(feature="slint-about"))]
-  if (h-73..h-47).contains(&r.y){
-   if let Some((left,label))=self.dock_tooltip(){
-    r.fill(left,h-73,240,26,line);r.fill(left+1,h-72,238,24,shell);
-    if self.access_tools.large_labels(){dock_quick::fitted_label(&mut r,left+10,h-70,220,label,true,ink);}
-    else{r.text(left+10,h-67,label,ink);}
+  {
+   let py=i32::from(self.frame.pointer_y);
+   let tip=if (h-73..h-47).contains(&r.y){self.dock_tooltip().map(|(x,label)|(x,h-73,label))}
+    else{None}.or_else(||if (py+8..py+60).contains(&r.y){self.title_tooltip()}else{None});
+   if let Some((left,top,label))=tip{
+    if (top..top+26).contains(&r.y){
+     r.fill(left,top,240,26,line);r.fill(left+1,top+1,238,24,shell);
+     if self.access_tools.large_labels(){dock_quick::fitted_label(&mut r,left+10,top+3,220,label,true,ink);}
+     else{r.text(left+10,top+6,label,ink);}
+    }
    }
   }
   if let Some(switcher)=self.switcher{
