@@ -832,6 +832,10 @@ impl Pane {
                 Ok(()) => { self.page = Page::Listing; self.set_preview(b"ROW SELECTED"); }
                 Err(label) => self.set_preview(label),
             },
+            b'h'|b'e' if self.listing_status==ListingStatus::Ready=>{
+                if self.model.preview_result_edge(key==b'e'){self.preview_len=0;}
+                else{self.set_preview(b"NO RESULTS");}
+            }
             k if self.model.edit_result_jump(k) => self.preview_len = 0,
             _ => {}
         }

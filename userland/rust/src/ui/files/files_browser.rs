@@ -692,6 +692,19 @@ impl Browser {
 
     pub fn result_jump_rejected(&self)->bool{self.jump_rejected}
 
+    /// Preview either end of the current result set without moving focus.
+    /// This explicit choice may recover a rejected numeric input.
+    pub fn preview_result_edge(&mut self,last:bool)->bool{
+        let count=self.matched_count();
+        if count==0{return false;}
+        let rank=if last{count}else{1};
+        self.jump_rejected=false;
+        self.jump_len=if rank>=10{2}else{1};
+        if rank>=10{self.jump_input[0]=b'0'+(rank/10) as u8;self.jump_input[1]=b'0'+(rank%10) as u8;}
+        else{self.jump_input[0]=b'0'+rank as u8;self.jump_input[1]=0;}
+        true
+    }
+
     pub fn result_jump_input(&self) -> &[u8] { &self.jump_input[..self.jump_len] }
 
     pub fn edit_result_jump(&mut self, key: u8) -> bool {

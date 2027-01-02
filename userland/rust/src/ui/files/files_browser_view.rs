@@ -299,7 +299,7 @@ pub fn jump_result_fields(browser: &Browser, status: ListingStatus, feedback: &[
             rows[4].push(entry.name.as_bytes());
         }else{rows[4].push(b"NO TARGET");}
     }
-    rows[5].push(feedback);
+    rows[5].push(if status==ListingStatus::Ready&&feedback.iter().all(|&b|b==b' '){b"H FIRST E LAST"}else{feedback});
     rows[6].push(if browser.result_jump_rejected(){b"BS RECOVER TAB BACK"}else{b"ENTER JUMP TAB BACK"});
     rows
 }
