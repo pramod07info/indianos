@@ -587,6 +587,11 @@ def verify(output: Path, width: int, height: int) -> None:
     for label,value in (("area",work_area),("used",used),("free",work_area-used),("percent",used*100//work_area)):
         verify_text_pixels(usage,"workspace-usage-"+label,str(value))
     verify_text_pixels(usage,"workspace-usage-units","WINDOW BOUNDS ONLY")
+    verify_text_pixels(frame("workspace-usage-arrange"),"organizer-title","WINDOW ORGANIZER")
+    returned_usage=frame("workspace-usage-arrange-back")
+    verify_text_pixels(returned_usage,"settings-title","WORK AREA USAGE")
+    for label,value in (("area",work_area),("used",used),("free",work_area-used),("percent",used*100//work_area)):
+        verify_text_pixels(returned_usage,"workspace-usage-"+label,str(value))
     verify_text_pixels(frame("workspace-usage-return"),"settings-title","WINDOW OVERLAP")
     fine=frame("display-grid-fine")
     off=frame("display-grid-fine-off")

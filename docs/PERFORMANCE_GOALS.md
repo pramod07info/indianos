@@ -169,7 +169,7 @@ and the strict verifier for four named frame directories:
 python3 tools/verify_native_shell_frame_profiles.py \
   --profile rust196-s=frames-196-s --profile rust196-z=frames-196-z \
   --profile rust101-s=frames-101-s --profile rust101-z=frames-101-z \
-  --expected-per-view 291 --output native-shell-four-profiles.json
+  --expected-per-view 293 --output native-shell-four-profiles.json
 ```
 
 The measured checkpoint contained 250 scenarios per viewport; the later
@@ -182,7 +182,7 @@ arithmetic adds seven further scenarios per viewport, making the current
 strict host contract 287 per viewport before Compare Fit. The latter adds
 two frames per viewport (four-preset spare/shortfall and return to Counts),
 bringing that checkpoint to 289 per viewport. Work-area Usage and return add
-two further frames, requiring 291 per viewport. Block Fit is purely hypothetical arithmetic
+two further frames, and the Arrange/return journey then adds two more, requiring 293 per viewport. Block Fit is purely hypothetical arithmetic
 over the independently entered forward payload and reverse capacity.
 Unsigned values are spare bytes, a minus prefix means shortfall, and
 zero is exact fit; missing or overflowing values are explicit, never
