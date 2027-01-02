@@ -421,7 +421,17 @@ fn main(){
         capture(&mut m,out,"capacity-reverse-iec");
         click(&mut m,280,h-213);capture(&mut m,out,"capacity-reverse-si");
         click(&mut m,155,h-62);capture(&mut m,out,"capacity-reverse-si-review");
-        click(&mut m,200,h-229);capture(&mut m,out,"capacity-fit-button");click(&mut m,166,h-62);capture(&mut m,out,"capacity-fit-shortfall");
+        click(&mut m,200,h-229);capture(&mut m,out,"capacity-fit-button");
+        click(&mut m,305,h-278);capture(&mut m,out,"capacity-block-512");
+        click(&mut m,150,h-98);capture(&mut m,out,"capacity-block-4096");
+        click(&mut m,230,h-98);capture(&mut m,out,"capacity-block-8192");
+        click(&mut m,310,h-98);capture(&mut m,out,"capacity-block-65536");
+        click(&mut m,100,h-62);capture(&mut m,out,"capacity-block-compare-count");
+        click(&mut m,150,h-62);capture(&mut m,out,"capacity-block-compare-padding");
+        click(&mut m,230,h-62);capture(&mut m,out,"capacity-block-compare-total");
+        click(&mut m,310,h-62);capture(&mut m,out,"capacity-block-compare-back");
+        click(&mut m,270,h-62);capture(&mut m,out,"capacity-block-plan-back");
+        click(&mut m,166,h-62);capture(&mut m,out,"capacity-fit-shortfall");
         for &byte in b"9s"{m.control(&[b'U',byte]).expect("inert capacity comparison");}
         capture(&mut m,out,"capacity-fit-inert");
         click(&mut m,100,h-94);capture(&mut m,out,"capacity-fit-usage");
