@@ -412,6 +412,28 @@ fn rear_areas(front:u8,windows:[WindowFrame;2])->Option<(u32,u32,u32)>{
     let covered=u32::from(w)*u32::from(h);
     Some((covered,total.checked_sub(covered)?,total))
 }
+/// Count the union of visible window bounds clipped to the usable work
+/// area (not content, transient overlays or detected physical pixels).
+#[cfg(not(feature="slint-about"))]
+fn workspace_usage(width:u16,height:u16,windows:[WindowFrame;2])->Option<(u32,u32,u32,u32)>{
+    let bottom=u32::from(height.checked_sub(42)?);
+    let total=u32::from(width).checked_mul(bottom.checked_sub(48)?)?;
+    if total==0{return None;}
+    let bounds=|w:WindowFrame|{
+        let left=u32::from(w.x).min(u32::from(width));
+        let top=u32::from(w.y).clamp(48,bottom);
+        let right=(u32::from(w.x)+u32::from(w.width)).min(u32::from(width));
+        let end=(u32::from(w.y)+u32::from(w.height)).clamp(48,bottom);
+        if w.minimized{(left,top,left,top)}else{(left,top,right,end)}
+    };
+    let area=|(l,t,r,b):(u32,u32,u32,u32)|r.saturating_sub(l)*b.saturating_sub(t);
+    let a=bounds(windows[0]);let b=bounds(windows[1]);
+    let common=area((a.0.max(b.0),a.1.max(b.1),a.2.min(b.2),a.3.min(b.3)));
+    let used=area(a).checked_sub(common)?.checked_add(area(b))?;
+    let free=total.checked_sub(used)?;
+    let percent=(u64::from(used)*100/u64::from(total)) as u32;
+    Some((total,used,free,percent))
+}
 fn mix(a:u32,b:u32,masks:[u32;3])->u32{
     masks.into_iter().fold(a & !(masks[0]|masks[1]|masks[2]),|out,mask|{
         if mask==0 {return out;}
@@ -604,6 +626,25 @@ mod tests {
             draw_window_map(&mut row,height,0xffffff,1,frame,width as u16);
             assert!(pixels.iter().all(|p|*p==0));
         }
+    }
+    #[cfg(not(feature="slint-about"))]
+    #[test]
+    fn workspace_union_counts_overlap_once_and_clips_to_reserved_chrome(){
+        // Exact independent pixel predicate for a small usable area.
+        fn w(x:u16,y:u16,width:u16,height:u16,minimized:bool)->WindowFrame{
+            WindowFrame{x,y,width,height,minimized}
+        }
+        for a in [w(0,48,4,4,false),w(3,46,5,7,false),w(7,54,5,5,false),w(0,48,4,4,true)]{
+            for b in [w(1,49,4,3,false),w(7,54,2,2,false),w(0,0,10,100,false),w(0,48,8,4,true)]{
+                let expected=(48..56).flat_map(|y|(0..8).map(move|x|(x,y)))
+                    .filter(|&(x,y)|[a,b].into_iter().any(|q|!q.minimized&&x>=q.x&&x<q.x+q.width&&y>=q.y&&y<q.y+q.height)).count() as u32;
+                assert_eq!(workspace_usage(8,98,[a,b]),Some((64,expected,64-expected,expected*100/64)));
+                assert_eq!(workspace_usage(8,98,[b,a]),workspace_usage(8,98,[a,b]));
+            }
+        }
+        let both=[w(0,0,u16::MAX,u16::MAX,false);2];
+        assert_eq!(workspace_usage(u16::MAX,u16::MAX,both),Some((u32::from(u16::MAX)*(u32::from(u16::MAX)-90),u32::from(u16::MAX)*(u32::from(u16::MAX)-90),0,100)));
+        assert_eq!(workspace_usage(640,90,both),None);
     }
     #[cfg(not(feature="slint-about"))]
     #[test]
