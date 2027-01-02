@@ -19,6 +19,23 @@ class NativeCommandRankContract(unittest.TestCase):
         other=record(query="TERMINAL")
         with self.assertRaisesRegex(ValueError,"differ"):mod.compare(value,other,1)
 
+    def test_complete_32_route_table_and_eighth_page_are_admitted(self):
+        # Full native index, unlike a subset query, must accept all 32
+        # real targets and the eighth complete page.
+        source=(Path(__file__).resolve().parents[1]/"userland/rust/src/ui/shell/shell_action_index.rs").read_text()
+        self.assertIn("else{32}",source)
+        lines=["Q||0|0|0|1|0|32","NEXT|NONE","NEXT|NONE","NEXT|NONE","RELAX|NONE"]
+        for page in range(8):
+            lines.append(f"PAGE|32 RESULTS  {page+1}/8 ")
+            for slot in range(4):
+                index=page*4+slot
+                lines.append(f"ROW|{index}|ROUTE {index}|VIEW|ALIAS|NO QUERY")
+        lines.append("END")
+        full=("\n".join(lines)+"\n").encode()
+        self.assertEqual(mod.parse(full),1)
+        with self.assertRaises(ValueError):mod.parse(full.replace(b"|0|32\n",b"|0|33\n",1))
+        with self.assertRaises(ValueError):mod.parse(full.replace(b"ROW|31|",b"ROW|32|",1))
+
     def test_rejects_missing_rows_duplicate_states_and_phantom_routes(self):
         good=record()
         duplicate=["ROW|1|OPEN TERMINAL|APP|CONSOLE|ALIAS MATCH"]*2+["ROW|NONE"]*2

@@ -6,6 +6,9 @@ import json
 import re
 from pathlib import Path
 
+# The native route table currently contains 32 authoritative commands.
+NATIVE_ROUTES = 32
+
 def parse(data: bytes) -> int:
     text = data.decode("ascii")
     if not text.endswith("\n"):
@@ -25,7 +28,7 @@ def parse(data: bytes) -> int:
         key = (query, scope, matching, order, aliases, rejected)
         if (key in seen or scope not in range(3) or matching not in range(3)
             or order not in range(3) or aliases not in (0,1) or rejected not in (0,1)
-            or count not in range(32) or (rejected and count)):
+            or count not in range(NATIVE_ROUTES + 1) or (rejected and count)):
             raise ValueError("duplicate or invalid ranking state")
         seen.add(key)
         for _ in range(3):
@@ -48,7 +51,7 @@ def parse(data: bytes) -> int:
                         raise ValueError("phantom row beyond result count")
                     continue
                 if (len(row)!=6 or row[0]!="ROW" or not row[1].isdigit()
-                    or int(row[1]) not in range(31) or row[1] in ids
+                    or int(row[1]) not in range(NATIVE_ROUTES) or row[1] in ids
                     or not row[2] or row[3] not in ("APP","VIEW") or not row[4]
                     or row[5] not in ("NO QUERY","EXACT MATCH","PREFIX MATCH","TITLE MATCH","ALIAS MATCH","TYPE MATCH","MIXED MATCH")):
                     raise ValueError("invalid, empty or duplicate route")
