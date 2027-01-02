@@ -68,8 +68,30 @@ pub(super) struct StyleSpec { accent:u8, wallpaper:u8, crisp:bool, quiet_dock:bo
 impl StyleSpec {
  #[cfg(not(feature="slint-about"))]
  pub(super) fn status_tokens(self)->[&'static [u8];4]{
-  [accent_name(self.accent),match self.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},
+  [accent_name(self.accent),self.wallpaper_token(),
    if self.crisp{b"CHROME CRISP"}else{b"CHROME STD"},if self.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"}]
+ }
+ #[cfg(not(feature="slint-about"))]
+ fn wallpaper_token(self)->&'static [u8]{
+  match self.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",3=>b"WALL HORIZON",4=>b"WALL GLOW",_=>b"WALL GRAD"}
+ }
+ fn wallpaper_name(self)->&'static [u8]{
+  match self.wallpaper{1=>b"REVERSE",2=>b"FLAT",#[cfg(not(feature="slint-about"))] 3=>b"HORIZON",
+   #[cfg(not(feature="slint-about"))] 4=>b"GLOW",_=>b"GRADIENT"}
+ }
+ fn cycle_wallpaper(&mut self){
+  self.wallpaper=(self.wallpaper+1)%if cfg!(feature="slint-about"){3}else{5};
+ }
+ /// A symmetric native gradient uses the same two palette stops.
+ /// The two central scanlines of an even-height display reach the
+ /// exact middle color, and opposite rows always agree.
+ pub(super) fn wallpaper_position(self,y:u32,span:u32)->u32{
+  #[cfg(not(feature="slint-about"))]
+  if matches!(self.wallpaper,3|4){
+   let weight=y.min(span-y)*span/(span/2).max(1);
+   return if self.wallpaper==4{span-weight}else{weight};
+  }
+  y
  }
  pub(super) fn palette(self,palette:&mut ShellPalette){
   match self.wallpaper{
@@ -318,7 +340,7 @@ impl Studio{
    #[cfg(not(feature="slint-about"))] StyleCompareBack=>self.page=Page::StyleHistory,
    #[cfg(not(feature="slint-about"))] StyleUndo=>if let Some(previous)=self.style_undo.take(){self.style_redo=Some(self.draft);self.draft=previous;},
    #[cfg(not(feature="slint-about"))] StyleRedo=>if let Some(next)=self.style_redo.take(){self.style_undo=Some(self.draft);self.draft=next;},
-   Wallpaper=>self.draft.wallpaper=(self.draft.wallpaper+1)%3,
+   Wallpaper=>self.draft.cycle_wallpaper(),
    Chrome=>self.draft.crisp=!self.draft.crisp,
    Dock=>self.draft.quiet_dock=!self.draft.quiet_dock,
    ResetStyle=>self.draft=StyleSpec::default(),
@@ -365,7 +387,7 @@ impl Studio{
    fitted_label(row,x,h-theme_y,145,theme_name(r.theme),large,ink);
    row.fill(x,h-accent_y,16,if large{21}else{14},rgb(r.style.accent()));
    fitted_label(row,x+23,h-accent_y,120,accent_name(r.style.accent),large,ink);
-   fitted_label(row,x,h-wall_y,145,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},large,ink);
+   fitted_label(row,x,h-wall_y,145,r.style.wallpaper_token(),large,ink);
    fitted_label(row,x,h-chrome_y,145,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},large,ink);
    fitted_label(row,x,h-dock_y,145,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},large,ink);
   }
@@ -533,7 +555,7 @@ impl Studio{
    let accent=accent_name(r.style.accent);
    row.text(x,h-209,b"ACC",ink);row.text(x+48,h-209,accent,ink);
    row.fill(x+116,h-209,20,14,ink);row.fill(x+117,h-208,18,12,rgb(r.style.accent()));
-   row.text(x,h-189,match r.style.wallpaper{1=>b"WALL REVERSE",2=>b"WALL FLAT",_=>b"WALL GRAD"},ink);
+   row.text(x,h-189,r.style.wallpaper_token(),ink);
    row.text(x,h-169,if r.style.crisp{b"CHROME CRISP"}else{b"CHROME STD"},ink);
    row.text(x,h-149,if r.style.quiet_dock{b"DOCK QUIET"}else{b"DOCK STD"},ink);
    for (i,color) in r.colors().into_iter().take(5).enumerate(){
@@ -610,7 +632,7 @@ impl Studio{
    row.fill(42,h-231,16,14,rgb(self.draft.accent()));
    row.text(65,h-231,name,ink);
    row.text(205,h-249,b"WALLPAPER",ink);
-   let wall:&[u8]=match self.draft.wallpaper{1=>b"REVERSE",2=>b"FLAT",_=>b"GRADIENT"};
+   let wall:&[u8]=self.draft.wallpaper_name();
    row.text(205,h-231,wall,ink);
    row.text(42,h-57,b"LIVE PREVIEW ONLY",ink);
   }

@@ -3877,13 +3877,12 @@ impl Manager{
      masks[0]&masks[1]!=0||masks[0]&masks[2]!=0||masks[1]&masks[2]!=0{return None;}
   let color=|r:u32,g:u32,b:u32|(masks[0]/255)*r|(masks[1]/255)*g|(masks[2]/255)*b;
   // Interpolate once per scanline, with no blur or framebuffer reads.
-  let blend=|a:u32,b:u32|{
-   let span=u32::from(height.saturating_sub(1).max(1));
-   (a*(span-u32::from(y))+b*u32::from(y))/span
-  };
   // Only shell chrome changes; existing app surfaces keep their contrast.
   let shown_theme=self.studio.map_or(self.theme,|studio|studio.shown_theme(self.theme));
   let style=self.studio.map_or(self.style,|studio|studio.shown_style(self.style));
+  let span=u32::from(height.saturating_sub(1).max(1));
+  let weight=style.wallpaper_position(u32::from(y),span);
+  let blend=|a:u32,b:u32|(a*(span-weight)+b*weight)/span;
   let mut palette=shown_theme.palette();
   style.palette(&mut palette);
   if self.access&HIGH_CONTRAST!=0{
