@@ -626,6 +626,34 @@ retains that register's selected unit, and preserves the reverse count
 and unit for Swap. No result is copied implicitly or to another app,
 the clipboard, or disk.
 
+From **All → Plan**, choose **Block** to calculate hypothetical allocation
+in 512, 4096, 8192 or 65536-byte blocks. The exact accepted input remains
+unchanged. The planner reports the needed whole-block count, padding
+bytes and rounded total; if the padded total exceeds u64, the count and
+padding are still exact, and the total explicitly reports out of range.
+**Compare** reviews counts, padding or totals for the four presets,
+without changing the selected block size. Back preserves the exact
+previous plan, original inputs and unit preferences.
+
+**Custom** opens a separate decimal bytes-per-block draft, initially
+showing the current block size. It accepts a positive size from 1 through
+1,048,576 inclusive (not necessarily a power of two). Zero and a rejected
+over-limit digit disable Apply. The last accepted prefix is not silently
+submitted: Delete acknowledges the rejected digit before further entry,
+and Clear resets the draft. Cancel is initially focused. Only explicit
+Apply changes the hypothetical block size, never the byte input or
+parked register. Entering a standard preset selects that preset again;
+the comparison page continues to compare the four named presets.
+
+**Fit** in Block Plan uses the same independent entered-register semantics
+as capacity fit: the forward byte register is the required payload and the
+reverse unit count is the capacity limit, regardless of the direction
+currently displayed. It shows the exact reverse limit, forward padded
+payload and padded spare or shortfall. Missing or invalid registers and
+overflow are reported rather than substituted with zero. No file, actual
+partition, filesystem block size, physical device or storage is read or
+changed by any of these planning operations.
+
 ### Favorite command routes
 
 In Command Review, explicitly select **Favorite** to keep the indexed route
