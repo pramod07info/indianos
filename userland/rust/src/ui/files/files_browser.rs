@@ -240,7 +240,7 @@ impl Browser {
         if !self.entries.contains(&Some(mark)) {
             return b"BOOKMARK NOT PRESENT";
         }
-        if !self.ordered_matches().0.contains(&Some(mark)) {
+        if !self.entry_visible(mark) {
             return b"BOOKMARK FILTERED";
         }
         self.selected = Some(mark);
@@ -251,7 +251,7 @@ impl Browser {
         self.mark.is_some_and(|entry| self.entries.contains(&Some(entry)))
     }
     pub fn mark_visible(&self) -> bool {
-        self.mark.is_some_and(|entry| self.ordered_matches().0.contains(&Some(entry)))
+        self.mark.is_some_and(|entry| self.entry_visible(entry))
     }
     /// Explicit reveal is distinct from J, which never changes filters.
     pub fn reveal_mark(&mut self) -> Result<bool, &'static [u8]> {
@@ -260,7 +260,7 @@ impl Browser {
         Ok(self.reveal_entry(entry))
     }
     fn reveal_entry(&mut self, entry: Entry) -> bool {
-        let hidden=!self.ordered_matches().0.contains(&Some(entry));
+        let hidden=!self.entry_visible(entry);
         if hidden {
             self.previous_listing=Some(self.current_view());
             self.reset_filter();
@@ -272,6 +272,11 @@ impl Browser {
     pub fn entry_blocks(&self, entry: Entry) -> Option<ViewBlocks> {
         self.entries.contains(&Some(entry))
             .then(|| view_blocks(&self.current_view(), &entry, true))
+    }
+    // Membership is not order-dependent; keep exact entry identity and use
+    // the same filter predicates, without sorting the entire listing.
+    fn entry_visible(&self,entry:Entry)->bool{
+        self.entry_blocks(entry).is_some_and(|blocks|!blocks.any())
     }
     pub fn focused_shortlist_entry(&self) -> Option<Entry> {
         self.shortlist[self.shortlist_cursor]
@@ -424,14 +429,14 @@ impl Browser {
         let Some(entry) = self.shortlist[self.shortlist_cursor] else {
             return Err(b"SHORTLIST EMPTY");
         };
-        if !self.ordered_matches().0.contains(&Some(entry)) { return Err(b"SHORTLIST FILTERED"); }
+        if !self.entry_visible(entry) { return Err(b"SHORTLIST FILTERED"); }
         self.selected = Some(entry);
         Ok(())
     }
     /// Show whether the focused shortlist entry is already in this view.
     pub fn shortlist_visible(&self) -> bool {
         self.shortlist[self.shortlist_cursor].is_some_and(|entry|
-            self.ordered_matches().0.contains(&Some(entry)))
+            self.entry_visible(entry))
     }
 
     /// Explicitly reveal a hidden entry using the same one-shot listing recovery
