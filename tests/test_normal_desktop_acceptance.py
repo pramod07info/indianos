@@ -2113,7 +2113,7 @@ class NormalDesktopControls(unittest.TestCase):
             # checks and require this new ordered sequence independently.
             # Division/remainder adds 33 actual quotient/rational/decimal and return checks.
             # Percentage tools add fourteen review/cancellation/use, fourteen compare-all and eleven value recovery assertions.
-            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1018)
+            self.assertEqual(sum(check[0] != 'utility-icon' for check in new_checks), 1036)
             # Bit edits add 19 exact preview/cancel/apply/undo/redo fields.
             replay=[("calculator-first","128"),("calculator-operator","DIV"),
                     ("calculator-value","8"),("calculator-status","PRESS EQUAL"),
@@ -2222,12 +2222,14 @@ class NormalDesktopControls(unittest.TestCase):
                 ["80000000","1","-1","FFFFFFFF","2147483649","-2147483647","7FFFFFFF","1","1","7FFFFFFF","7FFFFFFF"])
 
 
-            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-heading"],["REVIEW ADD","REVIEW SUB"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-heading"],["REVIEW ADD","REVIEW ADD","REVIEW SUB","REVIEW SUB"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-value"],
-                             ["4294967295","1","NONE","4294967295","1","4294967294"])
-            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-status"],["TOTAL OUT OF RANGE","READY TO APPLY"])
+                             ["3661","65","3726","4294967295","1","NONE","4294967295","1","4294967294","0","1","NONE"])
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-status"],["READY TO APPLY","TOTAL OUT OF RANGE","READY TO APPLY","NEGATIVE RESULT"])
             self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-operand-total"],["1"])
-            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-policy"],["NO CLOCK READ"]*2)
+            self.assertEqual([check[1] for check in new_checks if check[0]=="converter-math-policy"],["NO CLOCK READ"]*4)
+            self.assertIn(("converter-status","UNDO TO 3661",(0,0),{}),new_checks)
+            self.assertIn(("converter-duration-total","0",(0,0),{}),new_checks)
             self.assertIn(("converter-status","UNDO TO 4294967295",(0,0),{}),new_checks)
             self.assertIn(("converter-status", "UNDO TO 4095", (0, 0), {}), new_checks)
             self.assertIn(("converter-status", "REDO TO 4815", (0, 0), {}), new_checks)
